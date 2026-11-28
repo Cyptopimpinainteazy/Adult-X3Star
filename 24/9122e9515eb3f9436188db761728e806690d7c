@@ -1,0 +1,174 @@
+.env.example
+  h_e41068bed968d7 9-11,37-41
+README.md
+  h_e41068bed968d7 61,110-201,204
+audit-artifacts/casting-seo-local.json
+  h_e41068bed968d7 1-80
+audit-artifacts/denver-casting-local.json
+  h_e41068bed968d7 1-128
+audit-artifacts/employer-directory-local.json
+  h_e41068bed968d7 1-138
+audit-artifacts/industry-journal-50-local.json
+  h_e41068bed968d7 1-1022
+audit-artifacts/journal-seo-local.json
+  h_e41068bed968d7 1-104
+audit-artifacts/star-jobs-local.json
+  h_e41068bed968d7 1-105
+audit-artifacts/talent-card-previews-local.json
+  h_e41068bed968d7 1-191
+audit-artifacts/talent-network-local.json
+  h_e41068bed968d7 1-193
+campaigns/denver-casting/ADS.md
+  h_e41068bed968d7 1-93
+campaigns/denver-casting/PLAN.md
+  h_e41068bed968d7 1-40
+docs/API.md
+  h_e41068bed968d7 16,23-34,57-130,143-150
+docs/BLOG_CONTENT_BRIEF.md
+  h_e41068bed968d7 1-175
+docs/CASTING_IMPLEMENTATION.md
+  h_e41068bed968d7 1-151
+docs/EMPLOYER_DIRECTORY_IMPLEMENTATION.md
+  h_e41068bed968d7 1-155
+docs/EMPLOYER_DIRECTORY_RESEARCH.md
+  h_e41068bed968d7 1-57
+docs/SEO_RESEARCH.md
+  h_e41068bed968d7 1-70
+docs/STAR_JOBS_IMPLEMENTATION.md
+  h_e41068bed968d7 1-139
+docs/TALENT_CARD_PREVIEWS.md
+  h_e41068bed968d7 1-92
+docs/TALENT_NETWORK_IMPLEMENTATION.md
+  h_e41068bed968d7 1-112
+docs/TALENT_NETWORK_RESEARCH.md
+  h_e41068bed968d7 1-13
+package.json
+  h_e41068bed968d7 16
+public/assets/admin.js
+  h_e41068bed968d7 25,32,67,372-455
+public/assets/casting.js
+  h_e41068bed968d7 1-73
+public/assets/directory.css
+  h_e41068bed968d7 1-4
+public/assets/editorial.css
+  h_e41068bed968d7 1-13
+public/assets/employer.js
+  h_e41068bed968d7 1-148
+public/assets/game.js
+  h_e41068bed968d7 729-730,733-734,742,1019-1025
+public/assets/jobs.css
+  h_e41068bed968d7 1-7
+public/assets/jobs.js
+  h_e41068bed968d7 1-142
+public/assets/network.css
+  h_e41068bed968d7 1-209
+public/assets/studio.js
+  h_e41068bed968d7 31,42,48,88-89,116,124,196-270
+public/assets/talent-previews.js
+  h_e41068bed968d7 1-206
+public/employers.html
+  h_e41068bed968d7 1-3
+public/index.html
+  h_e41068bed968d7 9-11,1017,1056,1076,1399,1497,1546-1547,1577,1659,1662,1919-1921,2305-2308,2320,2336,2344-2346,2939-2945,2949,2963,3139,3181,3497
+scripts/build-standalone.js
+  h_e41068bed968d7 15,19,23
+scripts/check-seo.js
+  h_e41068bed968d7 1-53
+server/bclive.js
+  h_e41068bed968d7 50,55,92,99,105,108,111
+server/cblive.js
+  h_e41068bed968d7 76,80,102,112,121,126,130
+server/config.js
+  h_e41068bed968d7 22-29,33-34
+server/content/articles.js
+  h_e41068bed968d7 1-373
+server/content/casting-campaigns.js
+  h_e41068bed968d7 1-13
+server/content/journal-affiliates.js
+  h_e41068bed968d7 1-893
+server/content/journal-creators.js
+  h_e41068bed968d7 1-924
+server/content/journal-hiring.js
+  h_e41068bed968d7 1-804
+server/content/journal-topics.js
+  h_e41068bed968d7 1-92
+server/content/states.js
+  h_e41068bed968d7 1-991
+server/db.js
+  h_e41068bed968d7 65-66,96-193,367-377
+server/employer-directory.js
+  h_e41068bed968d7 1-835
+server/index.js
+  h_e41068bed968d7 51-53,149,151-152,155-204
+server/jobs.js
+  h_e41068bed968d7 1-119
+server/network.js
+  h_e41068bed968d7 1-218
+server/pages/directory.js
+  h_e41068bed968d7 1-32
+server/pages/editorial.js
+  h_e41068bed968d7 1-121
+server/pages/guide.js
+  h_e41068bed968d7 7,44,55,99,103,106,235,244
+server/pages/jobs.js
+  h_e41068bed968d7 1-13
+server/pages/metadata.js
+  h_e41068bed968d7 1-16
+server/pages/network.js
+  h_e41068bed968d7 1-202
+server/routes/editorial.js
+  h_e41068bed968d7 1-62
+server/routes/employer-directory.js
+  h_e41068bed968d7 1-64
+server/routes/jobs.js
+  h_e41068bed968d7 1-11
+server/routes/network.js
+  h_e41068bed968d7 1-17
+server/routes/public.js
+  h_e41068bed968d7 137-171,180-182
+server/routes/studio.js
+  h_e41068bed968d7 8,33-34,49-53,71-74,113-122
+server/services.js
+  h_e41068bed968d7 89
+server/talent-media.js
+  h_e41068bed968d7 1-162
+test/api.test.js
+  h_e41068bed968d7 253-254,257
+test/casting-apply.test.js
+  h_e41068bed968d7 1-116
+test/casting-client.test.js
+  h_e41068bed968d7 1-89
+test/directory-pages.test.js
+  h_e41068bed968d7 1-83
+test/editorial.test.js
+  h_e41068bed968d7 1-316
+test/employer-directory.test.js
+  h_e41068bed968d7 1-782
+test/jobs-client.test.js
+  h_e41068bed968d7 1-221
+test/jobs.test.js
+  h_e41068bed968d7 1-187
+test/journal-content.test.js
+  h_e41068bed968d7 1-63
+test/network-pages.test.js
+  h_e41068bed968d7 1-207
+test/network.test.js
+  h_e41068bed968d7 1-525
+test/star-jobs-pages.test.js
+  h_e41068bed968d7 1-64
+test/talent-media.test.js
+  h_e41068bed968d7 1-515
+test/talent-previews-client.test.js
+  h_e41068bed968d7 1-229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "249122e9515eb3f9436188db761728e806690d7c",
+  "prompts": {},
+  "humans": {
+    "h_e41068bed968d7": {
+      "author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    }
+  }
+}
