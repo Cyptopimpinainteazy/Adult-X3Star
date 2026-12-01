@@ -532,7 +532,7 @@ function paintHourly() {
   const crown = !!(d.last[0] && d.last[0].id === id);
   const txt = i === 0 ? `<b>#1</b> this hour${d.top[1] ? ` · <b>💎 ${fmt.num(Math.max(0, me.diamonds - d.top[1].diamonds))}</b> ahead of #2` : ''}`
     : i > 0 ? `<b>#${i + 1}</b> this hour · <b>💎 ${fmt.num(d.top[i - 1].diamonds - me.diamonds + 1)}</b> to pass #${i}`
-    : d.top.length >= max ? `Not in the top ${max} this hour · <b>💎 ${fmt.num(d.top[d.top.length - 1].diamonds + 1)}</b> puts her on the board`
+    : d.top.length >= max ? `Not in the top ${max} this hour · <b>💎 ${fmt.num(Math.max(1, d.top[d.top.length - 1].diamonds - ((d.live && d.live[id]) || 0) + 1))}</b> puts her on the board`
     : 'Not ranked this hour yet · any gift puts her on the board';
   // the countdown is filled now, not on the next ticker second: this strip repaints on every ranking push
   strip.innerHTML = `<span aria-hidden="true">${crown ? '👑' : '⏱'}</span><span>${crown ? 'Last hour\'s #1 · ' : ''}${txt}</span><span class="hr-t mono" data-cd="${hourEnds()}" aria-hidden="true">${dclock(Math.max(0, hourEnds() - now()))}</span><span class="hr-go">Ranking<span aria-hidden="true"> ›</span></span>`;
@@ -572,7 +572,7 @@ const PK = {
   state: null, local: !API, streaks: {},
   set(st) { this.state = st; if (st) this.skew = (st.now || now()) - now(); paintPK(); },
   /** local mode: gift points count ×finalMultiplier in the final rush, like the server */
-  add(side, d, user) { const s = this.state; if (!s || s.phase !== 'live') return; const pts = E.pkPoints(d, s.endsAt, now(), cfg); s[side].score += pts; s.mvp = s.mvp || []; const m = s.mvp.find(x => x.name === user); if (m) m.diamonds += pts; else s.mvp.push({ name: user, diamonds: pts, side }); s.mvp.sort((a, b) => b.diamonds - a.diamonds); paintPK(); },
+  add(side, d, user) { const s = this.state; if (!s || s.phase !== 'live') return; const pts = E.pkPoints(d, s.endsAt, now(), cfg); s[side].score += pts; s.mvp = s.mvp || []; const m = s.mvp.find(x => x.name === user && x.side === side); if (m) m.diamonds += pts; else s.mvp.push({ name: user, diamonds: pts, side }); s.mvp.sort((a, b) => b.diamonds - a.diamonds); paintPK(); },
   localTick() {
     const s = this.state, t = now();
     if (!s || (s.phase === 'result' && t >= s.nextAt)) {

@@ -437,6 +437,8 @@ test('hourly ranking: this hour\'s real gifts, ranked', async () => {
   assert.ok(luna >= 520 + 1 + 99, 'the gifts and the fan-club join to luna this hour');
   assert.ok(h.top.every((x, i) => x.rank === i + 1 && (i === 0 || h.top[i - 1].diamonds >= x.diamonds)));
   assert.ok(h.last.length <= 3);
+  assert.equal(typeof h.live.luna, 'number', 'live creators\' totals this hour');
+  assert.equal(h.live.luna, (h.top.find(x => x.id === 'luna') || { diamonds: h.live.luna }).diamonds, 'the same total as her rank row');
 });
 
 test('admin economy editor rejects broken missions, fan-club and PK settings', async () => {

@@ -14,8 +14,16 @@ const id = () => crypto.randomBytes(6).toString('hex');
 
 function send(ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); }
 function broadcast(msg) { const data = JSON.stringify(msg); for (const ws of clients) if (ws.readyState === 1) ws.send(data); }
-/** Every open socket of one signed-in user (their reward notices). */
-function sendToUser(userId, msg) { const data = JSON.stringify(msg); for (const ws of clients) if (ws.user && ws.user.id === userId && ws.readyState === 1) ws.send(data); }
+/** Every open socket of one signed-in user (their reward notices). The session is re-checked per socket:
+    a socket left open after logout, a password change or expiry gets nothing private. */
+function sendToUser(userId, msg) {
+  const data = JSON.stringify(msg);
+  for (const ws of clients) {
+    if (!ws.user || ws.user.id !== userId || ws.readyState !== 1) continue;
+    const u = userForToken(ws.token);
+    if (u && u.id === userId) ws.send(data);
+  }
+}
 
 /* ---------------- PK battles ---------------- */
 const pk = { id: null, phase: 'idle', a: null, b: null, endsAt: 0, nextAt: 0, winner: null, mvp: {}, reward: null };
@@ -28,7 +36,7 @@ function winStreak(creatorId) {
 }
 function pkPublic() {
   const c = S.econConfig().pk;
-  const mvp = Object.entries(pk.mvp).sort((x, y) => y[1].d - x[1].d).slice(0, 3).map(([name, v]) => ({ name, diamonds: v.d, side: v.side }));
+  const mvp = Object.values(pk.mvp).sort((x, y) => y.d - x.d).slice(0, 3).map(v => ({ name: v.name, diamonds: v.d, side: v.side }));
   return { id: pk.id, phase: pk.phase, a: pk.a, b: pk.b, endsAt: pk.endsAt, nextAt: pk.nextAt, winner: pk.winner, mvp, reward: pk.reward,
     final: { sec: c.finalSec || 0, multiplier: c.finalMultiplier || 1 }, now: Date.now() };
 }
@@ -45,20 +53,20 @@ function pkEnd() {
   pk.winner = pk.a.score === pk.b.score ? 'draw' : pk.a.score > pk.b.score ? 'a' : 'b';
   pk.nextAt = now + c.pk.cooldownSec * 1000;
   const win = pk.winner === 'draw' ? null : pk[pk.winner];
-  const backers = win ? Object.entries(pk.mvp).filter(([, v]) => v.side === pk.winner).sort((x, y) => y[1].d - x[1].d) : [];
+  const backers = win ? Object.values(pk.mvp).filter(v => v.side === pk.winner).sort((x, y) => y.d - x.d) : [];
   const top = backers[0] || null;
   if (win) { win.streak = (win.streak || 0) + 1; pk[pk.winner === 'a' ? 'b' : 'a'].streak = 0; }
   else { pk.a.streak = 0; pk.b.streak = 0; }
   // the MVP badge goes to the winning side's top backer only when that is a signed-in fan (never demo traffic)
-  pk.reward = top ? { name: top[0], badge: !!top[1].uid, hours: c.pk.mvpBadgeHours } : null;
+  pk.reward = top ? { name: top.name, badge: !!top.uid, hours: c.pk.mvpBadgeHours } : null;
   try {
     run('INSERT INTO pk_results (id, a_id, b_id, a_score, b_score, winner_id, mvp_name, mvp_user_id, ended_at) VALUES (?,?,?,?,?,?,?,?,?)',
-      pk.id, pk.a.id, pk.b.id, pk.a.score, pk.b.score, win ? win.id : null, top ? top[0] : null, top && top[1].uid ? top[1].uid : null, now);
+      pk.id, pk.a.id, pk.b.id, pk.a.score, pk.b.score, win ? win.id : null, top ? top.name : null, top && top.uid ? top.uid : null, now);
   } catch (e) { console.error('[pk] result not saved:', e.message); }
-  for (const [name, v] of backers) {
+  for (const v of backers) {
     if (!v.uid) continue;
     try {
-      const out = S.withEcon(v.uid, 'pk_win', (s, conf, t) => S.E.pkReward(s, conf, t, { points: v.d, mvp: top[0] === name }));
+      const out = S.withEcon(v.uid, 'pk_win', (s, conf, t) => S.E.pkReward(s, conf, t, { points: v.d, mvp: v === top }));
       sendToUser(v.uid, { type: 'reward', kind: 'pk', pk: pk.id, creator: win.name, ...out.result, econ: out.summary });
     } catch (e) { console.error('[pk] reward failed:', e.message); }
   }
@@ -75,7 +83,7 @@ function pkGift(creatorId, diamonds, userName, userId) {
   const c = S.econConfig(), now = Date.now();
   const mult = S.E.pkMultiplier(pk.endsAt, now, c), points = S.E.pkPoints(diamonds, pk.endsAt, now, c);
   pk[side].score += points;
-  const m = pk.mvp[userName] || (pk.mvp[userName] = { d: 0, side, uid: null });
+  const key = side + ':' + userName, m = pk.mvp[key] || (pk.mvp[key] = { name: userName, d: 0, side, uid: null });
   m.d += points; if (userId) m.uid = userId;
   broadcast({ type: 'pk', state: pkPublic() });
   return { side, points, mult };
@@ -91,7 +99,10 @@ function hourlyPublic() {
   const c = S.econConfig(), now = Date.now(), w = S.E.hourWindow(now, c);
   const rank = (rows) => rows.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, diamonds: r.diamonds }));
   return { key: w.key, startsAt: w.startsAt, endsAt: w.endsAt, now,
-    top: rank(hourlyRows(w.startsAt, w.endsAt, (c.hourly && c.hourly.top) || 10)), last: rank(hourlyRows(w.startsAt - 3600000, w.startsAt, 3)) };
+    top: rank(hourlyRows(w.startsAt, w.endsAt, (c.hourly && c.hourly.top) || 10)), last: rank(hourlyRows(w.startsAt - 3600000, w.startsAt, 3)),
+    // this hour's total for every live creator, so the stage can say exactly what an unranked one needs
+    live: Object.fromEntries(all(`SELECT g.creator_id AS id, SUM(g.diamonds) AS d FROM gifts g JOIN creators c ON c.id = g.creator_id
+      WHERE g.created_at >= ? AND g.created_at < ? AND c.status = 'approved' AND c.live = 1 GROUP BY g.creator_id`, w.startsAt, w.endsAt).map(r => [r.id, r.d])) };
 }
 let hourlyTimer = null;
 function broadcastHourly() { try { broadcast({ type: 'hourly', ranking: hourlyPublic() }); } catch (e) { console.error('[hourly]', e.message); } }
@@ -152,7 +163,7 @@ function init(server) {
   wss.on('connection', (ws, req) => {
     const token = parseCookies(req.headers.cookie)[COOKIE];
     const user = userForToken(token);
-    ws.user = user ? { id: user.id, name: user.name } : null;
+    ws.user = user ? { id: user.id, name: user.name } : null; ws.token = token;
     ws.room = null; ws.lastChat = 0; ws.alive = true;
     clients.add(ws);
     let hourly = null; try { hourly = hourlyPublic(); } catch {}
