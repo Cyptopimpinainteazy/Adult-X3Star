@@ -1,0 +1,29 @@
+.env.example
+  s_ce7e7982c62414::t_bc8b7e1362d41c 12-14
+README.md
+  s_ce7e7982c62414::t_bbc7f6bfd5897d 103,107-108
+server/config.js
+  s_ce7e7982c62414::t_06fa8dc6f04cff 31-44,49
+server/ws.js
+  s_ce7e7982c62414::t_aa8f23d0208931 85-86,128-132
+test/config.test.js
+  s_ce7e7982c62414::t_934ebe67e077e4 21-45
+test/ws.test.js
+  s_ce7e7982c62414::t_205a9496ae2259 10,18,25-26,32,34,65,69,90-117,151-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "83421f51ef07c7ecd76ffc6974f216b29853a29b",
+  "prompts": {},
+  "sessions": {
+    "s_ce7e7982c62414": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a232d4-3329-7740-8c8e-8b05ffcee26d",
+        "model": "unknown"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    }
+  }
+}
