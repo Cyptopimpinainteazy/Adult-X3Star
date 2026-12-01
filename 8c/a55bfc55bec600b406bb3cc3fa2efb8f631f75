@@ -1,0 +1,30 @@
+public/assets/game.css
+  s_1898582a33ecc7::t_9410c443b38ed0 419
+server/ws.js
+  s_1898582a33ecc7::t_18e7c1b1998b7e 17-26,39,56,61,64,66,69,86,102-105,166
+test/pk.test.js
+  s_1898582a33ecc7::t_e82c3dbd80b74e 38,56
+  s_1898582a33ecc7::t_a6fd83c9140a68 66-82,92-98,107
+  s_1898582a33ecc7::t_dfa4679385ec3d 83-91,99-106
+public/assets/game.js
+  s_1898582a33ecc7::t_9410c443b38ed0 535,575
+test/api.test.js
+  s_1898582a33ecc7::t_a6fd83c9140a68 441
+  s_1898582a33ecc7::t_d199f5b3fd6265 440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ca55bfc55bec600b406bb3cc3fa2efb8f631f75",
+  "prompts": {},
+  "sessions": {
+    "s_1898582a33ecc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ac116f6-6b5b-4560-b899-f76dd06bdbc6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    }
+  }
+}
