@@ -1,0 +1,33 @@
+audit-artifacts/denver-launch-dns-before.json
+  s_1b78eccb63ffc8::t_638f8fc120bee0 1-82
+audit-artifacts/denver-public-intake-20261201.json
+  s_91c639234cb4b0::t_0843bcffe575e7 1-100
+campaigns/denver-casting/ADS.md
+  s_91c639234cb4b0::t_c03af0c21a282e 3,26,40,54,70,88,94-109
+campaigns/denver-casting/PLAN.md
+  s_91c639234cb4b0::t_414cfa8872c04f 3,11,25,29,38-41,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eea8892b490345836415b2ed6497d8e389278f40",
+  "prompts": {},
+  "sessions": {
+    "s_1b78eccb63ffc8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a232d4-1fbe-7e40-9522-bf2953ba03f5",
+        "model": "unknown"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    },
+    "s_91c639234cb4b0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a232d3-5cd4-7e03-a756-80bb2a608f95",
+        "model": "unknown"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    }
+  }
+}
