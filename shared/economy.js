@@ -16,6 +16,10 @@
                  `beanUsd` or convert back to diamonds.
      xp        — drives levels. Earned by watching, gifting, chatting and
                  daily check-ins.
+     heat      — daily mission points. Claimed missions add Heat; Heat
+                 opens the chest ladder. Resets with the day.
+     intimacy  — per fan club. Drives the fan level shown next to a fan's
+                 name in that creator's room.
    ===================================================================== */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -137,7 +141,8 @@
       { id: 'bdg_vip2',   type: 'badge', name: 'VIP+',       rarity: 'epic',      price: null, vip: 2, icon: '◆◆' },
       { id: 'bdg_vip3',   type: 'badge', name: 'Black VIP',  rarity: 'legendary', price: null, vip: 3, icon: '♛' },
       { id: 'bdg_legend', type: 'badge', name: 'Legend',     rarity: 'legendary', price: null, icon: '✦' },
-      { id: 'bdg_event',  type: 'badge', name: 'Neon Week',  rarity: 'epic',      price: null, icon: '☾' }
+      { id: 'bdg_event',  type: 'badge', name: 'Neon Week',  rarity: 'epic',      price: null, icon: '☾' },
+      { id: 'bdg_mvp',    type: 'badge', name: 'PK MVP',     rarity: 'epic',      price: null, icon: '⚔', src: 'PK MVP reward' }
     ],
     gacha: {
       boxes: [
@@ -155,7 +160,32 @@
     events: [
       { id: 'neon-week', name: 'Neon Week', type: 'gift', goal: 520, reward: { diamonds: 100, item: 'bdg_event' }, desc: 'Gift 520 💎 to any creator this week' }
     ],
-    pk: { durationSec: 180, cooldownSec: 20 },
+    // Daily missions: progress comes only from actions the rules engine sees (never from the client).
+    // Types: checkin · watch_min · gift (sends) · gift_dm (diamonds) · chat · pk_gift · fan_checkin · box (paid box opens — not in the defaults).
+    // Each claimed mission adds Heat; Heat opens the chest ladder. Everything resets at the daily reset.
+    missions: {
+      daily: [
+        { id: 'checkin', type: 'checkin',     goal: 1,  heat: 10, xp: 10,       label: 'Check in today' },
+        { id: 'watch10', type: 'watch_min',   goal: 10, heat: 20, xp: 20,       label: 'Watch live for 10 minutes' },
+        { id: 'gift1',   type: 'gift',        goal: 1,  heat: 15, xp: 15,       label: 'Send a gift' },
+        { id: 'gift99',  type: 'gift_dm',     goal: 99, heat: 20, diamonds: 10, label: 'Gift 99 💎 today' },
+        { id: 'chat5',   type: 'chat',        goal: 5,  heat: 15, xp: 15,       label: 'Send 5 chat messages' },
+        { id: 'pk1',     type: 'pk_gift',     goal: 1,  heat: 10, xp: 20,       label: 'Gift a creator during a live PK' },
+        { id: 'fan1',    type: 'fan_checkin', goal: 1,  heat: 10, xp: 10,       label: 'Check in at a fan club' }
+      ],
+      heatChests: [
+        { heat: 20, diamonds: 5, xp: 10 }, { heat: 40, diamonds: 10, xp: 20 }, { heat: 60, diamonds: 15, xp: 30 },
+        { heat: 80, diamonds: 20, xp: 40 }, { heat: 100, diamonds: 30, xp: 60, box: 'velvet' }
+      ]
+    },
+    // Fan clubs: one per creator. Joining costs `joinCost` 💎 (paid to the creator as beans, like a gift).
+    // Intimacy: gifts add `perDiamond` (uncapped); check-ins, watching and chatting share `activityDailyCap` per club per day.
+    fanClub: {
+      joinCost: 99, maxLevel: 20, levelBase: 60, levelExp: 1.4,
+      intimacy: { checkin: 10, perWatchMinute: 2, perChat: 1, perDiamond: 1, activityDailyCap: 120 }
+    },
+    hourly: { top: 10 },             // hourly creator ranking: diamonds gifted this hour (real gifts only)
+    pk: { durationSec: 180, cooldownSec: 20, finalSec: 30, finalMultiplier: 2, mvpBadgeHours: 24, winBonusXpPct: 10 },
     affiliates: {                    // outbound "also live on" links. Placeholders: {room} {campaign} {source}. Empty url = hidden.
                                      // Chaturbate is driven by `partners` (shared/partners.js) unless partners.CB.enabled is false.
       CB: { name: 'Chaturbate', url: '' },
@@ -201,7 +231,9 @@
       purchases: { count: 0, day: null, usdToday: 0, usdTotal: 0 },
       limits: { dailyCapUsd: cfg.defaultDailyCapUsd, pending: null },
       stats: { giftedDiamonds: 0, giftsSent: 0, chatDay: null, chatXp: 0, boxesOpened: 0 },
-      event: { key: null, progress: 0, claimed: false }
+      event: { key: null, progress: 0, claimed: false },
+      missions: { day: null, progress: {}, claimed: [], heat: 0, chests: [] },
+      fans: {}                                         // creatorId -> { joined, intimacy, day, today, checkin, lit }
     };
   }
   function ensure(state, cfg, now) {
@@ -289,6 +321,7 @@
     const diamonds = Math.round(r.diamonds * (1 + vipBonus(state, cfg, now)));
     state.daily = { streak: st.streak + 1, lastDay: dayKey(now, cfg) };
     state.diamonds += diamonds;
+    progressMission(state, cfg, now, 'checkin', 1);
     const levelUps = addXp(state, cfg.xp.perDailyClaim, cfg, now);
     const box = r.box ? rollGacha(state, cfg, now, r.box, 1, rng, true) : null;
     return { day: st.idx + 1, streak: state.daily.streak, diamonds, xp: cfg.xp.perDailyClaim, levelUps, box };
@@ -302,7 +335,8 @@
     const next = chests.find(c => !c.claimed && !c.ready) || null;
     return { seconds: w.seconds, chests, next, nextInSec: next ? Math.max(0, next.min * 60 - w.seconds) : null, readyCount: chests.filter(c => c.ready).length, resetInMs: nextResetMs(now, cfg) };
   }
-  function tickWatch(state, cfg, now, seconds) {
+  /** `room` (optional): the creator whose room is on screen — her fan club earns the watch intimacy. */
+  function tickWatch(state, cfg, now, seconds, room) {
     rollWatchDay(state, cfg, now);
     const secs = Math.max(0, Math.min(cfg.watchMaxTickSec, Math.floor(Number(seconds) || 0)));
     const cap = cfg.watchDailyCapMin * 60;
@@ -310,7 +344,9 @@
     state.watch.seconds = Math.min(cap, before + secs);
     const minutes = Math.floor(state.watch.seconds / 60) - Math.floor(before / 60);
     const levelUps = addXp(state, minutes * cfg.xp.perWatchMinute, cfg, now);
-    return { added: state.watch.seconds - before, xp: minutes * cfg.xp.perWatchMinute, levelUps };
+    progressMission(state, cfg, now, 'watch_min', minutes);
+    const fan = minutes ? fanEarn(state, cfg, now, room, 'watch', minutes) : null;
+    return { added: state.watch.seconds - before, xp: minutes * cfg.xp.perWatchMinute, levelUps, fan };
   }
   function claimWatchChest(state, cfg, now, i) {
     rollWatchDay(state, cfg, now);
@@ -327,26 +363,38 @@
 
   /* ---------- gifts ---------- */
   const giftFx = (g) => (g.price >= 1314 ? 'fullscreen' : g.price >= 520 ? 'banner' : g.price >= 99 ? 'burst' : 'float');
-  function sendGift(state, cfg, now, giftId, qty) {
+  /** What every diamond spent on a creator does for the fan: stats, weekly event, missions, XP, her fan club. */
+  function applyGiftEffects(state, cfg, now, cost, sends, qty, creatorId) {
+    state.stats.giftedDiamonds += cost; state.stats.giftsSent += qty;
+    progressEvent(state, cfg, now, 'gift', cost);
+    progressMission(state, cfg, now, 'gift', sends);
+    progressMission(state, cfg, now, 'gift_dm', cost);
+    const fan = fanEarn(state, cfg, now, creatorId, 'gift', cost);
+    return { xp: cost * cfg.xp.perDiamondGifted, levelUps: addXp(state, cost * cfg.xp.perDiamondGifted, cfg, now), fan };
+  }
+  /** `creatorId` (optional): the receiving creator — a gift raises the sender's intimacy in her fan club. */
+  function sendGift(state, cfg, now, giftId, qty, creatorId) {
     const g = giftById(cfg, giftId); if (!g) throw new EconError('not_found', 'Unknown gift');
     qty = int(qty, 1, 9999);
     if (g.vip && vipTier(state, now) < g.vip) throw new EconError('vip_required', `Requires ${vipCfg(cfg, g.vip).name}`);
     const cost = g.price * qty;
     if (state.diamonds < cost) throw new EconError('insufficient', 'Not enough diamonds');
     state.diamonds -= cost;
-    state.stats.giftedDiamonds += cost; state.stats.giftsSent += qty;
-    progressEvent(state, cfg, now, 'gift', cost);
-    const levelUps = addXp(state, cost * cfg.xp.perDiamondGifted, cfg, now);
-    return { gift: g, qty, cost, beans: cost * cfg.beansPerDiamond, xp: cost * cfg.xp.perDiamondGifted, fx: giftFx(g), levelUps };
+    const fx = applyGiftEffects(state, cfg, now, cost, 1, qty, creatorId);
+    return { gift: g, qty, cost, beans: cost * cfg.beansPerDiamond, xp: fx.xp, fx: giftFx(g), levelUps: fx.levelUps, fan: fx.fan };
   }
 
   /* ---------- chat xp ---------- */
-  function chatXp(state, cfg, now) {
+  /** `room` (optional): the creator's room the message was sent in. Missions and fan intimacy count every message;
+      only the chat XP has a daily cap. */
+  function chatXp(state, cfg, now, room) {
     const today = dayKey(now, cfg);
+    progressMission(state, cfg, now, 'chat', 1);
+    const fan = fanEarn(state, cfg, now, room, 'chat', 1);
     if (state.stats.chatDay !== today) { state.stats.chatDay = today; state.stats.chatXp = 0; }
-    if (state.stats.chatXp >= cfg.xp.chatDailyCap) return { xp: 0, levelUps: [] };
+    if (state.stats.chatXp >= cfg.xp.chatDailyCap) return { xp: 0, levelUps: [], fan };
     state.stats.chatXp += cfg.xp.perChat;
-    return { xp: cfg.xp.perChat, levelUps: addXp(state, cfg.xp.perChat, cfg, now) };
+    return { xp: cfg.xp.perChat, levelUps: addXp(state, cfg.xp.perChat, cfg, now), fan };
   }
 
   /* ---------- cosmetics store ---------- */
@@ -398,6 +446,7 @@
       else { const refund = cfg.gacha.dupeRefund[rarity]; state.diamonds += refund; results.push({ rarity, item: it, duplicate: true, diamonds: refund }); }
     }
     state.stats.boxesOpened += count;
+    if (!free) progressMission(state, cfg, now, 'box', count);
     return { box: { id: box.id, name: box.name }, cost, results, pity: { ...pity } };
   }
 
@@ -453,6 +502,151 @@
     return { diamonds: st.reward.diamonds || 0, item: st.reward.item ? itemById(cfg, st.reward.item) : null };
   }
 
+  /* ---------- daily missions + Heat chests ---------- */
+  const MISSION_TYPES = ['checkin', 'watch_min', 'gift', 'gift_dm', 'chat', 'pk_gift', 'fan_checkin', 'box'];
+  const missionList = (cfg) => (cfg.missions && cfg.missions.daily) || [];
+  const heatChestList = (cfg) => (cfg.missions && cfg.missions.heatChests) || [];
+  function rollMissions(state, cfg, now) {
+    const today = dayKey(now, cfg);
+    if (!state.missions || state.missions.day !== today) state.missions = { day: today, progress: {}, claimed: [], heat: 0, chests: [] };
+    return state.missions;
+  }
+  /** Called by the engine's own actions (check-in, watch, gift, chat, PK gift, fan check-in, paid boxes). */
+  function progressMission(state, cfg, now, type, amount) {
+    const list = missionList(cfg), n = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!n || !list.some(m => m.type === type)) return;
+    const M = rollMissions(state, cfg, now);
+    for (const m of list) if (m.type === type) M.progress[m.id] = Math.min(m.goal, (M.progress[m.id] || 0) + n);
+  }
+  function missionStatus(state, cfg, now) {
+    const M = state.missions && state.missions.day === dayKey(now, cfg) ? state.missions : { progress: {}, claimed: [], heat: 0, chests: [] };
+    const daily = missionList(cfg).map(m => {
+      const progress = Math.min(m.goal, M.progress[m.id] || 0), claimed = M.claimed.includes(m.id);
+      return { ...m, progress, done: progress >= m.goal, claimed, ready: progress >= m.goal && !claimed };
+    });
+    const list = heatChestList(cfg), chests = list.map((c, i) => ({ ...c, i, claimed: M.chests.includes(i), ready: M.heat >= c.heat && !M.chests.includes(i) }));
+    const next = chests.find(c => M.heat < c.heat) || null;
+    return { daily, heat: M.heat, maxHeat: list.length ? list[list.length - 1].heat : 0, chests, next,
+      readyCount: daily.filter(d => d.ready).length + chests.filter(c => c.ready).length, resetInMs: nextResetMs(now, cfg) };
+  }
+  function claimMission(state, cfg, now, id) {
+    const m = missionList(cfg).find(x => x.id === id); if (!m) throw new EconError('not_found', 'Unknown mission');
+    const M = rollMissions(state, cfg, now);
+    if (M.claimed.includes(m.id)) throw new EconError('already_claimed', 'Mission already claimed');
+    if ((M.progress[m.id] || 0) < m.goal) throw new EconError('not_ready', 'Finish the mission first');
+    M.claimed.push(m.id); M.heat += m.heat || 0;
+    const diamonds = m.diamonds || 0; state.diamonds += diamonds;
+    const levelUps = addXp(state, m.xp || 0, cfg, now);
+    return { id: m.id, label: m.label, heat: m.heat || 0, totalHeat: M.heat, diamonds, xp: m.xp || 0, levelUps };
+  }
+  function claimHeatChest(state, cfg, now, i, rng) {
+    i = int(i, 0, 99);
+    const c = heatChestList(cfg)[i]; if (!c) throw new EconError('not_found', 'Unknown chest');
+    const M = rollMissions(state, cfg, now);
+    if (M.chests.includes(i)) throw new EconError('already_claimed', 'Chest already opened');
+    if (M.heat < c.heat) throw new EconError('not_ready', `Reach ${c.heat} Heat to open this chest`);
+    M.chests.push(i);
+    const diamonds = Math.round((c.diamonds || 0) * (1 + vipBonus(state, cfg, now)));
+    state.diamonds += diamonds;
+    const levelUps = addXp(state, c.xp || 0, cfg, now);
+    const box = c.box ? rollGacha(state, cfg, now, c.box, 1, rng, true) : null;
+    return { i, heat: c.heat, diamonds, xp: c.xp || 0, levelUps, box };
+  }
+
+  /* ---------- fan clubs ---------- */
+  const fanNeed = (level, cfg) => Math.round(cfg.fanClub.levelBase * Math.pow(level, cfg.fanClub.levelExp));
+  function fanLevel(intimacy, cfg) {
+    const max = cfg.fanClub.maxLevel; let level = 1, rem = Math.max(0, intimacy || 0);
+    while (level < max && rem >= fanNeed(level, cfg)) { rem -= fanNeed(level, cfg); level++; }
+    const need = fanNeed(level, cfg);
+    return { level, into: rem, need, pct: level >= max ? 1 : rem / need };
+  }
+  const fanRec = (state, creatorId) => (creatorId && state.fans ? state.fans[creatorId] || null : null);
+  function fanStatus(state, cfg, now, creatorId) {
+    const rec = fanRec(state, creatorId);
+    if (!rec) return { member: false, creatorId, joinCost: cfg.fanClub.joinCost };
+    const today = dayKey(now, cfg);
+    return { member: true, creatorId, joined: rec.joined, intimacy: rec.intimacy, level: fanLevel(rec.intimacy, cfg),
+      today: rec.day === today ? rec.today : 0, cap: cfg.fanClub.intimacy.activityDailyCap, checkedIn: rec.checkin === today, lit: rec.lit === today };
+  }
+  /** Add intimacy for one creator's club. Gifts are uncapped; check-ins, watching and chatting share the daily cap. */
+  function fanEarn(state, cfg, now, creatorId, kind, amount) {
+    const rec = fanRec(state, creatorId); if (!rec) return null;
+    const F = cfg.fanClub.intimacy, today = dayKey(now, cfg), n = Math.max(0, Number(amount) || 0);
+    if (rec.day !== today) { rec.day = today; rec.today = 0; }
+    let gain;
+    if (kind === 'gift') gain = Math.floor(n * F.perDiamond);
+    else {
+      const rate = kind === 'watch' ? F.perWatchMinute : kind === 'chat' ? F.perChat : kind === 'checkin' ? 1 : 0;
+      gain = Math.max(0, Math.min(Math.floor(n * rate), F.activityDailyCap - rec.today));
+      rec.today += gain;
+    }
+    if (!gain) return { creatorId, gain: 0, level: fanLevel(rec.intimacy, cfg).level, levelUp: null };
+    const before = fanLevel(rec.intimacy, cfg).level;
+    rec.intimacy += gain; rec.lit = today;
+    const after = fanLevel(rec.intimacy, cfg).level;
+    return { creatorId, gain, level: after, levelUp: after > before ? after : null };
+  }
+  /** Joining is paid to the creator like a gift: it counts for gift missions, the weekly event, XP and intimacy. */
+  function joinFanClub(state, cfg, now, creatorId) {
+    if (typeof creatorId !== 'string' || !creatorId) throw new EconError('bad_input', 'Unknown creator');
+    if (fanRec(state, creatorId)) throw new EconError('owned', 'You are already in this fan club');
+    const cost = cfg.fanClub.joinCost;
+    if (state.diamonds < cost) throw new EconError('insufficient', 'Not enough diamonds');
+    state.diamonds -= cost;
+    if (!state.fans) state.fans = {};
+    state.fans[creatorId] = { joined: now, intimacy: 0, day: dayKey(now, cfg), today: 0, checkin: null, lit: dayKey(now, cfg) };
+    const fx = applyGiftEffects(state, cfg, now, cost, 1, 1, creatorId);
+    return { creatorId, cost, beans: cost * cfg.beansPerDiamond, xp: fx.xp, levelUps: fx.levelUps, fan: fanStatus(state, cfg, now, creatorId) };
+  }
+  function leaveFanClub(state, cfg, now, creatorId) {
+    const rec = fanRec(state, creatorId); if (!rec) throw new EconError('not_member', 'You are not in this fan club');
+    delete state.fans[creatorId];
+    return { creatorId, intimacy: rec.intimacy };
+  }
+  function fanCheckin(state, cfg, now, creatorId) {
+    const rec = fanRec(state, creatorId); if (!rec) throw new EconError('not_member', 'Join the fan club first');
+    const today = dayKey(now, cfg);
+    if (rec.checkin === today) throw new EconError('already_claimed', 'Already checked in to this fan club today');
+    rec.checkin = today;
+    const earn = fanEarn(state, cfg, now, creatorId, 'checkin', cfg.fanClub.intimacy.checkin);
+    rec.lit = today;
+    progressMission(state, cfg, now, 'fan_checkin', 1);
+    return { creatorId, intimacy: earn.gain, levelUp: earn.levelUp, fan: fanStatus(state, cfg, now, creatorId) };
+  }
+  function fansSummary(state, cfg, now) {
+    const today = dayKey(now, cfg), out = {};
+    for (const [id, rec] of Object.entries(state.fans || {})) out[id] = { intimacy: rec.intimacy, level: fanLevel(rec.intimacy, cfg).level, checkedIn: rec.checkin === today, lit: rec.lit === today };
+    return out;
+  }
+
+  /* ---------- hourly ranking window ---------- */
+  const HOUR = 3600000;
+  function hourWindow(now, cfg) {
+    const off = (cfg.dayOffsetMinutes || 0) * 60000, key = Math.floor((now + off) / HOUR), startsAt = key * HOUR - off;
+    return { key, startsAt, endsAt: startsAt + HOUR, endsInMs: startsAt + HOUR - now };
+  }
+
+  /* ---------- PK: final rush, rewards ---------- */
+  /** Gift points count `finalMultiplier`× during the last `finalSec` seconds of a round. */
+  function pkMultiplier(endsAt, now, cfg) {
+    const p = cfg.pk || {};
+    return p.finalSec > 0 && p.finalMultiplier > 1 && now < endsAt && now >= endsAt - p.finalSec * 1000 ? p.finalMultiplier : 1;
+  }
+  const pkPoints = (diamonds, endsAt, now, cfg) => Math.round(Math.max(0, diamonds) * pkMultiplier(endsAt, now, cfg));
+  /** For a supporter of the winning side: bonus XP on their PK points; the MVP also gets the timed PK MVP badge. */
+  function pkReward(state, cfg, now, { points, mvp } = {}) {
+    const p = cfg.pk || {}, xp = Math.round(Math.max(0, Number(points) || 0) * (p.winBonusXpPct || 0) / 100);
+    const levelUps = addXp(state, xp, cfg, now);
+    let badge = null;
+    if (mvp && itemById(cfg, 'bdg_mvp')) {
+      const cur = state.inventory.bdg_mvp, exp = now + (p.mvpBadgeHours || 24) * 3600000;
+      if (!cur || cur.exp) state.inventory.bdg_mvp = { at: now, exp: Math.max(exp, (cur && cur.exp) || 0) };
+      badge = 'bdg_mvp';
+    }
+    return { xp, levelUps, badge, mvp: !!mvp };
+  }
+
   /* ---------- creators ---------- */
   function convertBeans(beans, amount, cfg) {
     amount = int(amount, 1, 1e12); if (amount > beans) throw new EconError('insufficient', 'Not enough beans');
@@ -493,7 +687,8 @@
       inventory: state.inventory, equipped: state.equipped,
       daily: dailyStatus(state, cfg, now), watch: watchStatus(state, cfg, now), event: eventStatus(state, cfg, now),
       gacha: state.gacha, firstPurchase: state.purchases.count === 0, flashSale: flashSale(cfg, now),
-      limits: state.limits, stats: state.stats
+      limits: state.limits, stats: state.stats,
+      missions: missionStatus(state, cfg, now), fans: fansSummary(state, cfg, now)
     };
   }
 
@@ -505,6 +700,9 @@
     giftById, giftFx, sendGift, chatXp, itemById, buyItem, equip,
     gachaOdds, rollGacha, flashSale, purchaseQuote, creditPurchase, setDailyCap,
     eventStatus, claimEvent, convertBeans, payoutQuote, summary,
+    MISSION_TYPES, missionStatus, progressMission, claimMission, claimHeatChest,
+    fanLevel, fanStatus, fanEarn, joinFanClub, leaveFanClub, fanCheckin, fansSummary,
+    hourWindow, pkMultiplier, pkPoints, pkReward,
     hostTier, hostBonusBeans, agencyCommission, warStatus, familyLevel, weekId, localHour
   };
 });
