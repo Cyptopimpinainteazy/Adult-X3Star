@@ -87,3 +87,35 @@ test('Denver ad form sends its campaign variant and exact landing path with a co
   assert.equal(view.status.dataset.success, 'true');
   assert.match(view.status.textContent, /review queue/);
 });
+
+test('Admin application replies encode the recipient and leave sending to the email app', async () => {
+  const email = 'denver+casting?subject=other&body=hello@example.test';
+  const elements = new Map(['#app', '#main', '#out', '#burger'].map(key => [key, { innerHTML: '' }]));
+  const writes = [];
+  let routes;
+  const api = {
+    get: async url => {
+      if (url === '/api/me') return { user: { role: 'admin', name: 'Reviewer' } };
+      if (url === '/api/admin/overview') return { queues: {} };
+      if (url === '/api/admin/applications?status=pending') return { rows: [{ id: 1, email, kind: 'creator', status: 'pending', created_at: Date.now(), data: { stage: 'Denver applicant' } }] };
+      throw new Error('Unexpected read: ' + url);
+    },
+    post: async (...args) => { writes.push(args); }
+  };
+  const esc = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/assets/admin.js'), 'utf8'), {
+    window: { Dash: { $: selector => elements.get(selector), $$: () => [], esc, fmt: { ago: () => 'now' }, router: handlers => { routes = handlers; } } },
+    X3API: api, setInterval() {}, location: { hash: '#applications' }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  await routes.applications();
+  const html = elements.get('#main').innerHTML;
+  const recipient = html.match(/href="mailto:([^"]+)"/)[1];
+  assert.equal(decodeURIComponent(recipient), email);
+  assert.doesNotMatch(recipient, /[?&]/, 'An applicant address cannot add mail headers');
+  assert.match(html, />Reply by email<\/a>/);
+  assert.match(html, /Opens your email app/);
+  assert.match(html, /data-ok="1"/);
+  assert.match(html, /data-no="1"/);
+  assert.equal(writes.length, 0, 'Rendering the reply action does not send anything');
+});

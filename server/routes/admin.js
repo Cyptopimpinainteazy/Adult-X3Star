@@ -10,6 +10,7 @@ const { HttpError, bad, str, intIn, numIn, oneOf } = require('./common');
 const AF = require('../affiliates');
 
 const r = express.Router();
+r.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 r.use(A.requireRole('admin'));
 const DAY = 86400000;
 const sum = (sql, ...p) => (get(sql, ...p) || {}).v || 0;

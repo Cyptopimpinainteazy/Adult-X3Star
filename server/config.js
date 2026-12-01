@@ -19,6 +19,7 @@ const bool = (v, d) => (v === undefined || v === '' ? d : /^(1|true|yes|on)$/i.t
 const num = (v, d) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? d : Number(v));
 
 const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || 'data');
+const production = process.env.NODE_ENV === 'production';
 const JOB_BILLING_MODE = process.env.JOB_BILLING_MODE || 'disabled';
 if (!['disabled', 'manual', 'test'].includes(JOB_BILLING_MODE)) throw new Error('JOB_BILLING_MODE must be disabled, manual or test');
 let SITE_URL = '';
@@ -45,11 +46,11 @@ module.exports = {
   SESSION_DAYS: num(process.env.SESSION_DAYS, 30),
   ADMIN_EMAIL: process.env.ADMIN_EMAIL || '',
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || '',
-  SEED_DEMO: bool(process.env.SEED_DEMO, true),
+  SEED_DEMO: bool(process.env.SEED_DEMO, !production),
   DEMO_PASSWORD: process.env.DEMO_PASSWORD || '',
-  DEMO_TRAFFIC: bool(process.env.DEMO_TRAFFIC, true),
+  DEMO_TRAFFIC: bool(process.env.DEMO_TRAFFIC, !production),
   AUTO_APPROVE_UPLOADS: bool(process.env.AUTO_APPROVE_UPLOADS, false),
   MAX_UPLOAD_MB: num(process.env.MAX_UPLOAD_MB, 50),
-  PAYMENTS_MODE: (process.env.PAYMENTS_MODE || 'test').toLowerCase(),   // test | disabled
+  PAYMENTS_MODE: (process.env.PAYMENTS_MODE || (production ? 'disabled' : 'test')).toLowerCase(),   // test | disabled
   TRUST_PROXY: bool(process.env.TRUST_PROXY, false)
 };
