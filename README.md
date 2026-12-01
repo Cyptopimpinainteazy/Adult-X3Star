@@ -10,7 +10,10 @@
 - Live floor with hover-preview profile cards, a per-creator coin with sparkline, and a unified multi-site chat
 - **Gamification:** cinematic intro splash → 7-day check-in streak → watch-time chests on a floating timer → level-ups (1–99) with full-screen celebrations
 - **Gifts:** 14 gifts from 💎1 to 💎19,999, ×1/×10/×66/×99/×520/×1314 quick quantities, **combo** button, floating / burst / banner / full-screen effects, room-wide marquees for big gifts
-- **PK battles** between live creators (server-run rounds, live score bar, MVPs, WIN stamp, cooldown timer)
+- **PK battles** between live creators (server-run rounds, live score bar, MVPs, WIN stamp, cooldown timer), with a **×2 final rush** in the last 30 seconds, creator **win streaks**, bonus XP for everyone who backed the winner and a 24 h **PK MVP** badge for the winning side's top backer
+- **Daily missions + Heat:** a task center on Rewards (check in, watch, gift, chat, gift during a PK, fan check-in). Claimed missions add Heat, and Heat opens a 5-chest ladder with a free Velvet Box at the top. Progress only comes from actions the server sees
+- **Fan clubs:** join a creator's club (99 💎, paid to her as beans). Members wear her ♥ ticker chip with their fan level (1–20) in her chat, earn intimacy from gifts, a daily fan check-in, watching and chatting, and are ranked on her profile
+- **Hourly ranking race:** creators race on diamonds gifted this hour (real gifts only). A strip on the live stage shows her rank and the diamonds to the next spot, and last hour's #1 wears a crown
 - **Rewards center:** diamond store (2× first top-up, rotating flash pack with countdown), **VIP** tiers with 40% renewals and daily rebates, **mystery boxes** with published odds and pity, **cosmetics shop** (view/camera filters, avatar frames, chat bubbles, entrance effects, name colours, badges), weekly event, level road
 - Entrance banners, VIP/level badges and cosmetics in chat; a filter selector on the live stage; guest queue
 - **Families** (fan clans) with weekly war points and ×1.5 war hours
@@ -58,7 +61,7 @@ On first start the server creates the admin account. With `SEED_DEMO=1` it also 
 The demo password is `DEMO_PASSWORD`, or a random one printed in the console. Every demo row is flagged `demo=1`.
 
 ```bash
-npm test                    # 22 tests: economy engine + end-to-end API
+npm test                    # 60 tests: economy engine, end-to-end API, PK rounds, partner feeds
 npm run dev                 # restart on file changes
 npm run build:standalone    # dist/x3star-standalone.html — fan app as one offline file
 ```
