@@ -1,0 +1,21 @@
+server/routes/public.js
+  s_40f6578e695f39::t_2aee9838543c6b 29
+server/routes/social.js
+  s_40f6578e695f39::t_d11a34f184e063 28,32,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9a20a9080d0fd983ef2e77f30b6d688127650e1a",
+  "prompts": {},
+  "sessions": {
+    "s_40f6578e695f39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "383197cb-7a8a-461e-8436-0950b257d729",
+        "model": "unknown"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    }
+  }
+}
