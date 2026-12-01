@@ -100,8 +100,11 @@ See [`.env.example`](.env.example). The important ones:
 | `SEED_DEMO` | production: `0`; development: `1` | Seed demo data into an empty database |
 | `COOKIE_SECURE`, `TRUST_PROXY` | prod: on | Set behind a TLS-terminating proxy |
 | `DATA_DIR` | `./data` | SQLite database + uploads. **Back this up.** |
+| `WS_ALLOWED_ORIGINS` | empty | Additional exact browser origins for WebSocket connections on `/ws`; comma-separated, at most eight origins and 2048 characters. |
 
 All economy values (prices, odds, rewards, payout rates, affiliate links) are edited live in **Admin → Economy**.
+
+WebSocket browser connections accept `SITE_URL` when configured; otherwise they use the request's existing same-origin check. To serve an explicitly trusted alias while keeping canonical URLs unchanged, set `WS_ALLOWED_ORIGINS=https://casting.x3star.net` alongside the intended `SITE_URL`. Entries must be plain HTTP(S) origins without wildcards, credentials, paths, query strings or fragments. Scheme and port are part of the match. Invalid or oversized configuration stops startup. This setting only extends the WebSocket origin allowlist; API origin checks and session authorization remain in force.
 
 ### Site verification files
 

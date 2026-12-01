@@ -28,10 +28,25 @@ if (process.env.SITE_URL) {
   if (!['https:', 'http:'].includes(site.protocol) || site.username || site.password || site.pathname !== '/' || site.search || site.hash) throw new Error('SITE_URL must be an http(s) origin without a path, credentials or query');
   SITE_URL = site.origin;
 }
+const wsOriginList = process.env.WS_ALLOWED_ORIGINS || '';
+if (wsOriginList.length > 2048) throw new Error('WS_ALLOWED_ORIGINS supports at most 8 origins and 2048 characters');
+let WS_ALLOWED_ORIGINS = [];
+if (wsOriginList.trim()) {
+  const entries = wsOriginList.split(',').map(value => value.trim());
+  if (entries.length > 8) throw new Error('WS_ALLOWED_ORIGINS supports at most 8 origins and 2048 characters');
+  WS_ALLOWED_ORIGINS = [...new Set(entries.map(value => {
+    try {
+      const origin = new URL(value);
+      if (!/^https?:\/\/[^/?#\\\s]+\/?$/i.test(value) || origin.username || origin.password || origin.hostname.includes('*') || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid origin');
+      return origin.origin;
+    } catch { throw new Error('WS_ALLOWED_ORIGINS must contain comma-separated plain HTTP(S) origins without wildcards, credentials, paths or queries'); }
+  }))];
+}
 
 module.exports = {
   ROOT,
   SITE_URL,
+  WS_ALLOWED_ORIGINS,
   JOB_BILLING_MODE,
   PUBLIC_DIR: path.join(ROOT, 'public'),
   SHARED_DIR: path.join(ROOT, 'shared'),
