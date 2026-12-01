@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # x3STAR production setup for a Debian/Ubuntu server.
 #
-#   git clone -b feature/x3star-platform https://github.com/Cyptopimpinainteazy/Adult-X3Star.git ~/x3star
+#   git clone -b main https://github.com/Cyptopimpinainteazy/Adult-X3Star.git ~/x3star
 #   bash ~/x3star/scripts/setup-server.sh
 # The repo is private, so the machine needs GitHub access (e.g. `gh auth login`) for the clone.
 #
 # What it does (safe to re-run; it updates instead of duplicating):
 #   1. Installs Node.js 22 if the installed version is older than 22.13
-#   2. Clones or updates the app in ~/x3star (branch feature/x3star-platform)
+#   2. Clones or updates the app in ~/x3star (branch main)
 #   3. Creates .env on first run (asks for the admin email + password; generates the rest)
 #   4. Installs the app as a systemd service "x3star" (starts on boot, restarts on crash)
 #   5. Installs Caddy as an HTTPS reverse proxy for the domain (automatic certificates)
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-x3star.live}"
-BRANCH="${BRANCH:-feature/x3star-platform}"
+BRANCH="${BRANCH:-main}"
 REPO="${REPO:-https://github.com/Cyptopimpinainteazy/Adult-X3Star.git}"
 APP_DIR="${APP_DIR:-$HOME/x3star}"
 PORT="${PORT:-6969}"
@@ -45,10 +45,12 @@ else
   node_ok || die "Node.js install did not produce v22.13+ (got $(node -v 2>/dev/null || echo none))."
 fi
 command -v git >/dev/null || $APT install -y -qq git
+command -v ss >/dev/null || $APT install -y -qq iproute2
 
 # ── 2. App code ─────────────────────────────────────────────────────
 if [ -d "$APP_DIR/.git" ]; then
   say "Updating $APP_DIR"
+  [ -z "$(git -C "$APP_DIR" status --porcelain --untracked-files=no)" ] || die "$APP_DIR has tracked changes. Preserve them before updating."
   git -C "$APP_DIR" fetch -q origin "$BRANCH"
   git -C "$APP_DIR" checkout -q "$BRANCH"
   git -C "$APP_DIR" pull -q --ff-only origin "$BRANCH"
@@ -84,6 +86,7 @@ NODE_ENV=production
 TRUST_PROXY=1
 COOKIE_SECURE=1
 SESSION_DAYS=30
+SITE_URL=https://$DOMAIN
 
 DATA_DIR=./data
 MAX_UPLOAD_MB=50
@@ -92,13 +95,14 @@ AUTO_APPROVE_UPLOADS=0
 ADMIN_EMAIL=$ADMIN_EMAIL
 ADMIN_PASSWORD=$ADMIN_PASSWORD
 
-# Demo creators fill the site until real creators join. Set 0 before the first start to skip them.
-SEED_DEMO=1
+# Public installations start without demo accounts or synthetic activity.
+SEED_DEMO=0
 DEMO_PASSWORD=$(rand 12)
 # Simulated chat/gifts make rooms look busy. Off for a public site; set 1 only for demos.
 DEMO_TRAFFIC=0
 
-PAYMENTS_MODE=test
+PAYMENTS_MODE=disabled
+JOB_BILLING_MODE=disabled
 CLICK_SALT=$(rand 24)
 EOF
   echo "  .env written (readable only by $RUN_USER)."
@@ -131,16 +135,19 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 EOF
-# Stop any copy started by hand so the port is free
-pkill -u "$RUN_USER" -f "node server/index.js" 2>/dev/null || true
-sleep 1
+# Restart only this service; never terminate unrelated Node applications.
 $SUDO systemctl daemon-reload
 $SUDO systemctl enable -q x3star
 $SUDO systemctl restart x3star
 for i in $(seq 1 20); do
-  curl -fsS "http://127.0.0.1:$APP_PORT/api/health" >/dev/null 2>&1 && break
+  SERVICE_PID="$($SUDO systemctl show x3star --property=MainPID --value)"
+  if [ "${SERVICE_PID:-0}" -gt 0 ] && $SUDO systemctl is-active --quiet x3star &&
+    $SUDO ss -H -ltnp "sport = :$APP_PORT" | grep -Fq "pid=$SERVICE_PID," &&
+    curl -fsS "http://127.0.0.1:$APP_PORT/api/health" >/dev/null 2>&1; then
+    break
+  fi
   sleep 1
-  [ "$i" -eq 20 ] && { $SUDO journalctl -u x3star -n 40 --no-pager; die "x3star did not come up on port $APP_PORT (log above)."; }
+  [ "$i" -eq 20 ] && { $SUDO journalctl -u x3star -n 40 --no-pager; die "x3star service did not own a healthy listener on port $APP_PORT. Check for a conflicting process (log above)."; }
 done
 say "x3star is running on 127.0.0.1:$APP_PORT"
 

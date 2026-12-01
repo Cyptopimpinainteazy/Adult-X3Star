@@ -42,7 +42,7 @@ async function serverFor(t) {
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (cookie) headers.cookie = cookie;
     const res = await fetch(base + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-    return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0] };
+    return { status: res.status, data: await res.json(), cookie: (res.headers.get('set-cookie') || '').split(';')[0], headers: res.headers };
   }
   return call;
 }
@@ -58,6 +58,7 @@ test('casting stores applicant state separately from entry page and preserves le
   const admin = await call('POST', '/api/auth/login', { email: 'casting-admin@test.local', password: 'casting-test-pass-123' });
   assert.equal(admin.status, 200);
   const queue = await call('GET', '/api/admin/applications', undefined, admin.cookie);
+  assert.equal(queue.headers.get('cache-control'), 'no-store', 'Private applicant contact details cannot be cached');
   const stored = queue.data.rows.find(row => row.email === 'casting@example.test');
   assert.equal(stored.data.state, 'colorado');
   assert.equal(stored.data.landingPath, '/casting/california');
