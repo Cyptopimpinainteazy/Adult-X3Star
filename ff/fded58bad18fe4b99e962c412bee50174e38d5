@@ -1,0 +1,53 @@
+.env.example
+  s_1898582a33ecc7::t_2ebccf8a6e472c 27,30,35
+public/assets/admin.js
+  s_e5e9e70835731b::t_beb333bd9c92ba 68
+server/config.js
+  s_1898582a33ecc7::t_7968746c57e9a1 22,49,51,54
+server/pages/editorial.js
+  s_e5e9e70835731b::t_0560345e68dbad 54,58
+server/routes/admin.js
+  s_1898582a33ecc7::t_a6ece0b8795f49 13
+test/casting-apply.test.js
+  s_1898582a33ecc7::t_7bba64f3e52cf7 45,61
+test/casting-client.test.js
+  s_1898582a33ecc7::t_ab01ccf4ede224 90-121
+test/config.test.js
+  s_1898582a33ecc7::t_aff2a57030dd53 1-20
+test/editorial.test.js
+  s_e5e9e70835731b::t_bbbb7fe46ccc5b 86-100
+README.md
+  s_91c639234cb4b0::t_3e8e71b08fe64b 97,99-100,183,242-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fffded58bad18fe4b99e962c412bee50174e38d5",
+  "prompts": {},
+  "sessions": {
+    "s_1898582a33ecc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ac116f6-6b5b-4560-b899-f76dd06bdbc6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    },
+    "s_91c639234cb4b0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a232d3-5cd4-7e03-a756-80bb2a608f95",
+        "model": "unknown"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    },
+    "s_e5e9e70835731b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d306357b-3adb-45ee-a50b-f761717877f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    }
+  }
+}
