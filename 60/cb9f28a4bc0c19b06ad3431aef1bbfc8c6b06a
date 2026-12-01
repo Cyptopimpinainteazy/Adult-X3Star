@@ -1,0 +1,28 @@
+docs/API.md
+  s_1898582a33ecc7::t_e08a16e09db3c6 32,34-37
+  s_1898582a33ecc7::t_603e7d93b3606c 57,59
+  s_1898582a33ecc7::t_17f834ee38020f 15-17
+README.md
+  s_1898582a33ecc7::t_f73c8389566622 13-16
+  s_1898582a33ecc7::t_486a35c7f2a0cf 64
+docs/ECONOMY.md
+  s_1898582a33ecc7::t_d9a6f00335feb6 11-13
+  s_1898582a33ecc7::t_325f09c1463044 22-24,26
+  s_1898582a33ecc7::t_0e53cfec8ad62f 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "60cb9f28a4bc0c19b06ad3431aef1bbfc8c6b06a",
+  "prompts": {},
+  "sessions": {
+    "s_1898582a33ecc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ac116f6-6b5b-4560-b899-f76dd06bdbc6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "crypto pimpim <cryptopimpinainteazy@gmail.com>"
+    }
+  }
+}
