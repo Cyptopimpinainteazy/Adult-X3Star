@@ -362,3 +362,90 @@ test('cross-origin writes are blocked', async () => {
   const res = await fetch(base + '/api/econ/daily', { method: 'POST', headers: { origin: 'https://evil.example', cookie: jars.u1, 'content-type': 'application/json' }, body: '{}' });
   assert.equal(res.status, 403);
 });
+
+/* ---------- daily missions, fan clubs, hourly ranking ---------- */
+const WebSocket = require('ws');
+const D = require('../server/db');
+function wsOpen(who) {
+  return new Promise((resolve, reject) => { const ws = new WebSocket(base.replace('http', 'ws') + '/ws', { headers: jars[who] ? { cookie: jars[who] } : {} }); ws.on('open', () => resolve(ws)); ws.on('error', reject); });
+}
+function wsNext(ws, pred, ms = 3000) {
+  return new Promise((resolve, reject) => {
+    const on = (raw) => { let m; try { m = JSON.parse(raw); } catch { return; } if (pred(m)) { clearTimeout(t); ws.off('message', on); resolve(m); } };
+    const t = setTimeout(() => { ws.off('message', on); reject(new Error('timed out waiting for a ws message')); }, ms);
+    ws.on('message', on);
+  });
+}
+
+test('daily missions: real actions progress them, claims add Heat, Heat opens chests', async () => {
+  assert.equal((await call('mi', 'POST', '/api/auth/register', { email: 'missions@fan.test', name: 'missionfan', password: 'password123', adult: true })).status, 201);
+  const d = await call('mi', 'POST', '/api/econ/daily');
+  assert.equal(d.data.econ.missions.daily.find(m => m.id === 'checkin').ready, true);
+  assert.equal((await call('mi', 'POST', '/api/econ/missions/claim', { id: 'gift1' })).status, 409, 'not finished yet');
+  const c = await call('mi', 'POST', '/api/econ/missions/claim', { id: 'checkin' });
+  assert.equal(c.status, 200); assert.equal(c.data.result.heat, 10); assert.equal(c.data.econ.missions.heat, 10);
+  assert.equal((await call('mi', 'POST', '/api/econ/missions/claim', { id: 'checkin' })).status, 409, 'claims once');
+  const g = await call('mi', 'POST', '/api/econ/gift', { creatorId: 'luna', giftId: 'rose', qty: 1 });
+  assert.equal(g.data.econ.missions.daily.find(m => m.id === 'gift1').ready, true);
+  const w = await call('mi', 'POST', '/api/econ/watch', { seconds: 75, room: 'luna' });
+  assert.equal(w.data.econ.missions.daily.find(m => m.id === 'watch10').progress, 1);
+  assert.equal((await call('mi', 'POST', '/api/econ/missions/claim', { id: 'gift1' })).data.econ.missions.heat, 25);
+  const chest = await call('mi', 'POST', '/api/econ/missions/chest', { i: 0 });
+  assert.equal(chest.status, 200); assert.equal(chest.data.result.diamonds, 5);
+  assert.equal((await call('mi', 'POST', '/api/econ/missions/chest', { i: 0 })).status, 409, 'opens once');
+  assert.equal((await call('mi', 'POST', '/api/econ/missions/chest', { i: 1 })).status, 409, 'needs 40 Heat');
+  assert.equal((await call('anon', 'POST', '/api/econ/missions/claim', { id: 'checkin' })).status, 401);
+});
+
+test('fan clubs: join pays her, the club ranks members, check-in once a day, the chip shows in her room, leave', async () => {
+  assert.equal((await call('fc', 'POST', '/api/auth/register', { email: 'fanclub@fan.test', name: 'clubfan', password: 'password123', adult: true })).status, 201);
+  const beans = () => D.get("SELECT beans FROM creators WHERE id = 'luna'").beans;
+  const before = beans();
+  const j = await call('fc', 'POST', '/api/econ/fanclub/join', { creatorId: 'luna' });
+  assert.equal(j.status, 200); assert.equal(j.data.result.cost, 99);
+  assert.equal(j.data.econ.fans.luna.level, 2);
+  assert.ok(beans() >= before + 99, 'the join is paid to her as beans');
+  assert.equal(D.get("SELECT COUNT(*) AS n FROM gifts g JOIN users u ON u.id = g.from_user WHERE u.name = 'clubfan' AND g.gift_id = 'fanclub'").n, 1);
+  assert.equal((await call('fc', 'POST', '/api/econ/fanclub/join', { creatorId: 'luna' })).status, 409, 'already a member');
+  assert.equal((await call('fc', 'POST', '/api/econ/fanclub/join', { creatorId: 'nobody' })).status, 404);
+  const club = await call('anon', 'GET', '/api/fanclub/luna');
+  assert.equal(club.status, 200); assert.equal(club.data.club.tag, 'LUNA'); assert.equal(club.data.me, null);
+  assert.equal(club.data.club.top.find(x => x.name === 'clubfan').intimacy, 99);
+  assert.equal((await call('fc', 'GET', '/api/fanclub/luna')).data.me.member, true);
+  const ci = await call('fc', 'POST', '/api/econ/fanclub/checkin', { creatorId: 'luna' });
+  assert.equal(ci.status, 200); assert.equal(ci.data.result.intimacy, 10);
+  assert.equal((await call('fc', 'POST', '/api/econ/fanclub/checkin', { creatorId: 'luna' })).status, 409, 'once a day');
+  assert.equal((await call('fc', 'POST', '/api/econ/fanclub/checkin', { creatorId: 'raven' })).status, 403, 'not a member');
+  const ws = await wsOpen('fc');
+  ws.send(JSON.stringify({ type: 'chat', room: 'luna', text: 'hi from the club' }));
+  const msg = await wsNext(ws, m => m.type === 'chat' && m.user === 'clubfan');
+  assert.deepEqual(msg.fan, { tag: 'LUNA', level: 2, lit: true });
+  ws.send(JSON.stringify({ type: 'join', room: 'raven' }));
+  await new Promise(r => setTimeout(r, 1000));
+  ws.send(JSON.stringify({ type: 'chat', room: 'raven', text: 'hello raven' }));
+  assert.equal((await wsNext(ws, m => m.type === 'chat' && m.user === 'clubfan' && m.room === 'raven')).fan, undefined, 'no chip outside her room');
+  ws.close();
+  assert.equal((await call('anon', 'GET', '/api/fanclub/luna')).data.club.top.find(x => x.name === 'clubfan').intimacy, 110, 'check-in +10, chat +1');
+  assert.equal((await call('fc', 'POST', '/api/econ/fanclub/leave', { creatorId: 'luna' })).status, 200);
+  assert.ok(!(await call('anon', 'GET', '/api/fanclub/luna')).data.club.top.some(x => x.name === 'clubfan'), 'left the ranking');
+});
+
+test('hourly ranking: this hour\'s real gifts, ranked', async () => {
+  const h = (await call('anon', 'GET', '/api/rankings/hourly')).data.hourly;
+  assert.ok(h.startsAt <= Date.now() && Date.now() < h.endsAt);
+  const luna = [...h.top, ...h.last].filter(x => x.id === 'luna').reduce((a, x) => a + x.diamonds, 0);
+  assert.ok(luna >= 520 + 1 + 99, 'the gifts and the fan-club join to luna this hour');
+  assert.ok(h.top.every((x, i) => x.rank === i + 1 && (i === 0 || h.top[i - 1].diamonds >= x.diamonds)));
+  assert.ok(h.last.length <= 3);
+  assert.equal(typeof h.live.luna, 'number', 'live creators\' totals this hour');
+  assert.equal(h.live.luna, (h.top.find(x => x.id === 'luna') || { diamonds: h.live.luna }).diamonds, 'the same total as her rank row');
+});
+
+test('admin economy editor rejects broken missions, fan-club and PK settings', async () => {
+  const put = (overrides) => call('ad', 'PUT', '/api/admin/config', { overrides });
+  assert.equal((await put({ missions: { daily: [{ id: 'x', type: 'nope', goal: 1, label: 'X' }] } })).status, 400);
+  assert.equal((await put({ missions: { daily: [{ id: 'x', type: 'chat', goal: 0, label: 'X' }] } })).status, 400);
+  assert.equal((await put({ missions: { heatChests: [{ heat: 50 }, { heat: 20 }] } })).status, 400);
+  assert.equal((await put({ fanClub: { maxLevel: 0 } })).status, 400);
+  assert.equal((await put({ pk: { finalSec: 999 } })).status, 400);
+});

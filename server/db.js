@@ -259,6 +259,32 @@ CREATE TABLE IF NOT EXISTS settings (
   value       TEXT NOT NULL,
   updated_at  INTEGER NOT NULL
 );
+-- fan clubs: the member's record lives in users.econ (rules engine); this mirror is written in the
+-- same transaction by services.withEcon so a creator's club can be ranked without reading every user
+CREATE TABLE IF NOT EXISTS fan_members (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  creator_id  TEXT NOT NULL REFERENCES creators(id) ON DELETE CASCADE,
+  intimacy    INTEGER NOT NULL DEFAULT 0,
+  joined_at   INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (user_id, creator_id)
+);
+CREATE INDEX IF NOT EXISTS fan_members_creator ON fan_members(creator_id, intimacy DESC);
+-- finished PK rounds (win streaks, history)
+CREATE TABLE IF NOT EXISTS pk_results (
+  id          TEXT PRIMARY KEY,
+  a_id        TEXT NOT NULL,
+  b_id        TEXT NOT NULL,
+  a_score     INTEGER NOT NULL,
+  b_score     INTEGER NOT NULL,
+  winner_id   TEXT,                         -- NULL on a draw
+  mvp_name    TEXT,
+  mvp_user_id INTEGER,                      -- NULL when the MVP was not a signed-in fan (demo traffic)
+  ended_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pk_results_a ON pk_results(a_id, ended_at);
+CREATE INDEX IF NOT EXISTS pk_results_b ON pk_results(b_id, ended_at);
+CREATE INDEX IF NOT EXISTS gifts_ts ON gifts(created_at);
 `);
 
 /* lightweight migrations for databases created by earlier versions */

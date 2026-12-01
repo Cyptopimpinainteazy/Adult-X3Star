@@ -31,6 +31,39 @@ function validateEcon(c) {
   c.diamondPacks.forEach(p => { pos(p.usd, `pack ${p.id} usd`); pos(p.diamonds, `pack ${p.id} diamonds`); });
   P.validate(c.partners);
   for (const [site, a] of Object.entries(c.affiliates || {})) if (a && a.url && !/^https:\/\/[^\s]+$/.test(a.url)) throw Object.assign(new Error(`${site} affiliate URL must start with https://`), { status: 400, code: 'bad_config' });
+  validateGame(c, pos);
+}
+/** Daily missions, Heat chests, fan clubs and PK rush settings. */
+function validateGame(c, pos) {
+  const bad = (msg) => Object.assign(new Error(msg), { status: 400, code: 'bad_config' });
+  const m = c.missions || {};
+  if (!Array.isArray(m.daily) || !Array.isArray(m.heatChests)) throw bad('missions.daily and missions.heatChests must be arrays');
+  const ids = new Set();
+  m.daily.forEach((x) => {
+    if (!x || typeof x.id !== 'string' || !x.id || ids.has(x.id)) throw bad('every mission needs a unique id');
+    ids.add(x.id);
+    if (!E.MISSION_TYPES.includes(x.type)) throw bad(`mission ${x.id}: type must be one of ${E.MISSION_TYPES.join(', ')}`);
+    if (!Number.isInteger(x.goal) || x.goal < 1) throw bad(`mission ${x.id}: goal must be a whole number of at least 1`);
+    if (typeof x.label !== 'string' || !x.label) throw bad(`mission ${x.id} needs a label`);
+    ['heat', 'xp', 'diamonds'].forEach(k => { if (x[k] != null) pos(x[k], `mission ${x.id} ${k}`); });
+  });
+  let last = 0;
+  m.heatChests.forEach((x, i) => {
+    pos(x && x.heat, `Heat chest ${i + 1} heat`);
+    if (x.heat <= last) throw bad('Heat chests must be listed in increasing Heat order');
+    last = x.heat;
+    ['diamonds', 'xp'].forEach(k => { if (x[k] != null) pos(x[k], `Heat chest ${i + 1} ${k}`); });
+    if (x.box && !c.gacha.boxes.some(b => b.id === x.box)) throw bad(`Heat chest ${i + 1}: unknown box ${x.box}`);
+  });
+  const f = c.fanClub || {}, fi = f.intimacy || {};
+  pos(f.joinCost, 'fanClub.joinCost');
+  if (!Number.isInteger(f.maxLevel) || f.maxLevel < 1 || f.maxLevel > 99) throw bad('fanClub.maxLevel must be a whole number from 1 to 99');
+  if (!(f.levelBase > 0) || !(f.levelExp > 0)) throw bad('fanClub.levelBase and fanClub.levelExp must be greater than 0');
+  ['checkin', 'perWatchMinute', 'perChat', 'perDiamond', 'activityDailyCap'].forEach(k => pos(fi[k], `fanClub.intimacy.${k}`));
+  const p = c.pk || {};
+  ['durationSec', 'cooldownSec', 'finalSec', 'mvpBadgeHours', 'winBonusXpPct'].forEach(k => pos(p[k], `pk.${k}`));
+  if (p.finalSec > p.durationSec) throw bad('pk.finalSec cannot be longer than the round (pk.durationSec)');
+  if (!(p.finalMultiplier >= 1)) throw bad('pk.finalMultiplier must be at least 1');
 }
 const rng = () => crypto.randomInt(0, 2 ** 32) / 2 ** 32;
 
@@ -49,15 +82,27 @@ function withEcon(userId, action, fn) {
     const user = get('SELECT * FROM users WHERE id = ?', userId);
     if (!user) throw Object.assign(new Error('User not found'), { status: 404, code: 'not_found' });
     const c = econConfig(), now = Date.now();
-    const state = loadEcon(user), before = state.diamonds;
+    const state = loadEcon(user), before = state.diamonds, fansBefore = JSON.stringify(state.fans || {});
     const result = fn(state, c, now, user);
     run('UPDATE users SET econ = ? WHERE id = ?', JSON.stringify(state), userId);
+    if (JSON.stringify(state.fans || {}) !== fansBefore) syncFanMembers(userId, JSON.parse(fansBefore), state.fans || {}, now);
     const delta = state.diamonds - before;
     run('INSERT INTO econ_log (user_id, action, diamonds, data, created_at) VALUES (?,?,?,?,?)', userId, action, delta, JSON.stringify(slim(result)), now);
     return { result, summary: E.summary(state, c, now) };
   });
 }
 const slim = (r) => { try { const o = JSON.parse(JSON.stringify(r || {})); delete o.summary; return o; } catch { return {}; } };
+/** Keep fan_members (the ranking index) equal to the fan-club records in the user's econ state. */
+function syncFanMembers(userId, before, after, now) {
+  for (const id of Object.keys(before)) if (!after[id]) run('DELETE FROM fan_members WHERE user_id = ? AND creator_id = ?', userId, id);
+  for (const [id, rec] of Object.entries(after)) {
+    const was = before[id];
+    if (was && was.intimacy === rec.intimacy && was.joined === rec.joined) continue;
+    if (!get('SELECT 1 FROM creators WHERE id = ?', id)) continue;
+    run(`INSERT INTO fan_members (user_id, creator_id, intimacy, joined_at, updated_at) VALUES (?,?,?,?,?)
+         ON CONFLICT(user_id, creator_id) DO UPDATE SET intimacy = excluded.intimacy, joined_at = excluded.joined_at, updated_at = excluded.updated_at`, userId, id, rec.intimacy, rec.joined, now);
+  }
+}
 function summaryFor(user) { const c = econConfig(), now = Date.now(); return E.summary(loadEcon(user), c, now); }
 
 /* ---------- uploads ---------- */
@@ -136,10 +181,15 @@ function publicUser(u) {
     econ: s
   };
 }
-/** Cosmetics + level shown next to a user in chat. */
-function chatIdentity(u) {
+/** Cosmetics + level shown next to a user in chat; with `room`, also their fan-club chip for that creator. */
+function chatIdentity(u, room) {
   const c = econConfig(), now = Date.now(), s = loadEcon(u);
-  return { level: E.levelInfo(s.xp, c).level, vip: E.vipTier(s, now), cosmetics: { bubble: s.equipped.bubble, namecolor: s.equipped.namecolor, badge: s.equipped.badge, frame: s.equipped.frame }, entrance: s.equipped.entrance };
+  const out = { level: E.levelInfo(s.xp, c).level, vip: E.vipTier(s, now), cosmetics: { bubble: s.equipped.bubble, namecolor: s.equipped.namecolor, badge: s.equipped.badge, frame: s.equipped.frame }, entrance: s.equipped.entrance };
+  if (room && s.fans && s.fans[room]) {
+    const cr = get('SELECT ticker FROM creators WHERE id = ?', room), st = E.fanStatus(s, c, now, room);
+    if (cr) out.fan = { tag: cr.ticker, level: st.level.level, lit: st.lit };
+  }
+  return out;
 }
 
 const slugify = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'creator';
