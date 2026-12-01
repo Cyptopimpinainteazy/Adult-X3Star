@@ -177,7 +177,7 @@ app.use(express.static(cfg.PUBLIC_DIR, { index: false, extensions: ['html'], max
 
 /* errors */
 app.use((err, req, res, _next) => {
-  const econCodes = { insufficient: 402, vip_required: 403, not_owned: 403, not_found: 404, already_claimed: 409, owned: 409, not_ready: 409, cap_reached: 400, downgrade: 409, not_for_sale: 400, no_vip: 403, bad_input: 400, below_min: 400 };
+  const econCodes = { insufficient: 402, vip_required: 403, not_owned: 403, not_found: 404, already_claimed: 409, owned: 409, not_ready: 409, cap_reached: 400, downgrade: 409, not_for_sale: 400, no_vip: 403, bad_input: 400, below_min: 400, not_member: 403 };
   const status = err.status || (err.name === 'EconError' ? econCodes[err.code] || 400 : err.type === 'entity.parse.failed' ? 400 : 500);
   if (status >= 500) console.error(err);
   const body = { error: { code: err.code || (status === 400 ? 'bad_request' : 'server_error'), message: status >= 500 ? 'Something went wrong' : err.message } };

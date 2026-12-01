@@ -5,6 +5,8 @@ const { $, $$, el, esc, fmt, toast, modal, confirmBox, bars, uploadWithProgress,
 const app = $('#app');
 let me = null, D = null;   // D = /api/studio payload
 const SITES = { CB: 'Chaturbate', SC: 'Stripchat', BC: 'BongaCams', C4: 'CAM4' };
+/* gift rows that are not catalogue gifts: fan-club joins are paid to the creator like a gift */
+const giftMeta = (e, id) => e.gifts.find(x => x.id === id) || (id === 'fanclub' ? { icon: '💗', name: 'Fan club join' } : {});
 const NICHES = ['BigBoobs', 'Goth/Emo/Punk', 'Femdom', 'Other'];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -68,8 +70,8 @@ function overview() {
     </div>
     <div class="grid g3" style="margin-top:16px">
       <div class="panel pad"><h3 class="t">Top fans <small>7 days</small></h3>${c.topFans.length ? `<ul class="list">${c.topFans.map((f, i) => `<li><span>${i + 1}. ${esc(f.name)}</span><b>💎 ${fmt.num(f.diamonds)}</b></li>`).join('')}</ul>` : '<p class="note">No gifts yet this week.</p>'}</div>
-      <div class="panel pad"><h3 class="t">Best gifts <small>30 days</small></h3>${a.byGift.length ? `<ul class="list">${a.byGift.slice(0, 8).map(g => { const gg = e.gifts.find(x => x.id === g.gift_id) || {}; return `<li><span>${gg.icon || '🎁'} ${esc(gg.name || g.gift_id)} ×${fmt.num(g.qty)}</span><b>${fmt.num(g.diamonds)}</b></li>`; }).join('')}</ul>` : '<p class="note">No gifts yet.</p>'}</div>
-      <div class="panel pad"><h3 class="t">Recent gifts</h3>${D.recentGifts.length ? `<ul class="list">${D.recentGifts.slice(0, 10).map(g => { const gg = e.gifts.find(x => x.id === g.gift_id) || {}; return `<li><span>${esc(g.name)} · ${gg.icon || '🎁'} ×${g.qty}</span><b class="up">+${fmt.num(g.beans + g.bonus_beans)}</b></li>`; }).join('')}</ul>` : '<p class="note">Gifts will appear here live.</p>'}</div>
+      <div class="panel pad"><h3 class="t">Best gifts <small>30 days</small></h3>${a.byGift.length ? `<ul class="list">${a.byGift.slice(0, 8).map(g => { const gg = giftMeta(e, g.gift_id); return `<li><span>${gg.icon || '🎁'} ${esc(gg.name || g.gift_id)} ×${fmt.num(g.qty)}</span><b>${fmt.num(g.diamonds)}</b></li>`; }).join('')}</ul>` : '<p class="note">No gifts yet.</p>'}</div>
+      <div class="panel pad"><h3 class="t">Recent gifts</h3>${D.recentGifts.length ? `<ul class="list">${D.recentGifts.slice(0, 10).map(g => { const gg = giftMeta(e, g.gift_id); return `<li><span>${esc(g.name)} · ${gg.icon || '🎁'} ×${g.qty}</span><b class="up">+${fmt.num(g.beans + g.bonus_beans)}</b></li>`; }).join('')}</ul>` : '<p class="note">Gifts will appear here live.</p>'}</div>
     </div>`;
 }
 

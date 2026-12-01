@@ -1,5 +1,5 @@
 'use strict';
-/* Families (fan clans + weekly family wars), PK state, and the agency program. */
+/* Families (fan clans + weekly family wars), PK state, fan clubs, the hourly ranking, and the agency program. */
 const express = require('express');
 const { all, get, run, tx } = require('../db');
 const A = require('../auth');
@@ -23,6 +23,21 @@ function familyOut(f, withMembers) {
 
 r.get('/pk', (_req, res) => res.json({ pk: hub.pkPublic() }));
 r.get('/war', (_req, res) => res.json({ war: S.E.warStatus(S.econConfig(), Date.now()) }));
+/* hourly creator ranking: diamonds gifted this hour (real gifts only) + last hour's top 3 */
+r.get('/rankings/hourly', (_req, res) => res.json({ hourly: hub.hourlyPublic() }));
+
+/* ---------- fan clubs ---------- */
+r.get('/fanclub/:creatorId', (req, res) => {
+  const c = get("SELECT id, name, ticker FROM creators WHERE id = ? AND status = 'approved'", String(req.params.creatorId));
+  if (!c) throw new HttpError(404, 'not_found', 'Creator not found');
+  const conf = S.econConfig();
+  const members = (get('SELECT COUNT(*) AS n FROM fan_members WHERE creator_id = ?', c.id) || {}).n || 0;
+  const top = all(`SELECT u.name, f.intimacy FROM fan_members f JOIN users u ON u.id = f.user_id
+                   WHERE f.creator_id = ? AND u.banned = 0 ORDER BY f.intimacy DESC, f.joined_at ASC LIMIT 20`, c.id)
+    .map(x => ({ name: x.name, intimacy: x.intimacy, level: S.E.fanLevel(x.intimacy, conf).level }));
+  const me = req.user ? S.E.fanStatus(S.loadEcon(req.user), conf, Date.now(), c.id) : null;
+  res.json({ club: { creatorId: c.id, name: c.name, tag: c.ticker, members, joinCost: conf.fanClub.joinCost, top }, me });
+});
 
 r.get('/families', (_req, res) => {
   const list = all('SELECT * FROM families').map(f => familyOut(f, false)).sort((a, b) => b.weekPoints - a.weekPoints || b.xp - a.xp);
