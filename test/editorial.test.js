@@ -96,6 +96,10 @@ test('Denver inquiries are discoverable from the casting hub and Colorado guide'
   }
   const otherState = await (await fetch(base + '/casting/california')).text();
   assert.doesNotMatch(otherState, /href="\/casting\/colorado\/denver"/);
+  const denver = await (await fetch(base + '/casting/colorado/denver')).text();
+  assert.match(denver, /For Denver employers/);
+  assert.match(denver, /href="\/employers">Start an employer profile/);
+  assert.match(denver, /current publication options before you order/);
 });
 
 test('journal articles are full HTML with visible metadata matching BlogPosting', async () => {
