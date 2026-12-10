@@ -1,0 +1,12 @@
+{
+  "name": "x3star-portal",
+  "version": "1.0.0",
+  "description": "X3STAR Creator Portal interactive prototype",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

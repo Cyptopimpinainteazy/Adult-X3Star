@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>X3STAR Creator Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="hidden">
+    <aside class="sidebar">
+      <div class="logo">
+        <span class="logo-mark">X3</span>STAR
+      </div>
+      <nav id="nav"></nav>
+      <div class="role-switcher">
+        <button id="logoutBtn" class="ghost" style="width:100%">Log out</button>
+      </div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <h1 id="pageTitle">Dashboard</h1>
+        <div class="user-chip" id="userChip"></div>
+      </header>
+      <main id="content" class="content"></main>
+    </div>
+  </div>
+  <div id="loginScreen" class="login-screen">
+    <div class="card" style="max-width:400px;margin:80px auto;padding:32px">
+      <div class="logo" style="text-align:center;margin-bottom:24px"><span class="logo-mark">X3</span>STAR</div>
+      <h2 style="margin-top:0;text-align:center">Creator Portal</h2>
+      <p style="color:var(--muted);text-align:center;font-size:0.9rem">Prototype auth service. Fail-closed role enforcement.</p>
+      <form id="loginForm">
+        <label style="display:block;margin:12px 0 4px;font-size:0.85rem;color:var(--muted)">Email</label>
+        <input id="email" type="email" required style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text)" value="creator@x3star.test" />
+        <label style="display:block;margin:12px 0 4px;font-size:0.85rem;color:var(--muted)">Password</label>
+        <input id="password" type="password" required style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text)" value="demo" />
+        <button type="submit" class="primary" style="width:100%;margin-top:20px;padding:12px">Sign in</button>
+      </form>
+      <div style="margin-top:16px;font-size:0.8rem;color:var(--muted);text-align:center">
+        Demo: creator@x3star.test / demo<br>
+        instructor@x3star.test / demo<br>
+        admin@x3star.test / demo
+      </div>
+      <div id="loginError" style="color:#f87171;margin-top:12px;text-align:center;font-size:0.85rem"></div>
+    </div>
+  </div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
