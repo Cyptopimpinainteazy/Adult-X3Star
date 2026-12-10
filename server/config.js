@@ -68,5 +68,5 @@ module.exports = {
   MAX_UPLOAD_MB: num(process.env.MAX_UPLOAD_MB, 50),
   PAYMENTS_MODE: (process.env.PAYMENTS_MODE || (production ? 'disabled' : 'test')).toLowerCase(),   // test | disabled
   TRUST_PROXY: bool(process.env.TRUST_PROXY, false),
-  PAGEVIEW_RETENTION_DAYS: Math.max(30, num(process.env.PAGEVIEW_RETENTION_DAYS, 400))   // older page-view rows are pruned daily
+  PAGEVIEW_RETENTION_DAYS: (() => { const d = num(process.env.PAGEVIEW_RETENTION_DAYS, 400); return Number.isFinite(d) ? Math.max(30, Math.floor(d)) : 400; })()   // older page-view rows are pruned daily
 };

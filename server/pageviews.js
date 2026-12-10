@@ -6,11 +6,10 @@
  * signed-in admins, so your own checks of the site do not inflate the counts. */
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { db, all, get } = require('./db');
+const { db, all, get, run } = require('./db');
 const cfg = require('./config');
 
 const DAY = 86400000;
-const SALT = process.env.CLICK_SALT || 'x3s';
 const BOT_RE = /bot|crawl|spider|slurp|scrape|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|curl|wget|python|httpclient|go-http|java\/|okhttp|axios|node-fetch|headless|phantom|lighthouse|pagespeed|monitor|uptime|pingdom|statuscake/i;
 const SKIP_PREFIXES = ['/api/', '/go/', '/uploads/', '/assets/', '/shared/', '/media/'];
 const SKIP_PAGES = new Set(['/admin', '/admin.html', '/studio', '/studio.html']);   // internal dashboards
@@ -20,8 +19,18 @@ const insert = db.prepare('INSERT INTO pageviews (path, referrer, campaign, sour
 const clip = (v, n) => String(v ?? '').slice(0, n);
 const first = (v) => (Array.isArray(v) ? v[0] : v);
 
+/* Salt for visitor hashes: CLICK_SALT when set, otherwise a random value generated once per install and kept in
+   settings, so the hashes cannot be reversed by guessing IP + user-agent pairs against a known constant. */
+let salt = null;
+function visitorSalt() {
+  if (salt) return salt;
+  if (process.env.CLICK_SALT) return (salt = process.env.CLICK_SALT);
+  run("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('pageview_salt', ?, ?)", crypto.randomBytes(32).toString('hex'), Date.now());
+  return (salt = get("SELECT value FROM settings WHERE key = 'pageview_salt'").value);
+}
+
 function visitorHash(req) {
-  return crypto.createHash('sha256').update(String(req.ip || '') + '|' + String(req.headers['user-agent'] || '') + SALT).digest('hex').slice(0, 16);
+  return crypto.createHash('sha256').update(String(req.ip || '') + '|' + String(req.headers['user-agent'] || '') + visitorSalt()).digest('hex').slice(0, 16);
 }
 
 function deviceOf(ua) {
@@ -88,10 +97,13 @@ function prune(days = cfg.PAGEVIEW_RETENTION_DAYS) {
   return Number(db.prepare('DELETE FROM pageviews WHERE created_at < ?').run(Date.now() - days * DAY).changes);
 }
 
-let pruneTimer = null;
-function startPruning() {
+/** Prune now and once a day while `server` is open; the timer stops when the server closes. */
+function startPruning(server) {
   prune();
-  if (!pruneTimer) { pruneTimer = setInterval(() => { try { prune(); } catch (e) { console.error('pageviews: prune failed', e); } }, DAY); pruneTimer.unref(); }
+  const timer = setInterval(() => { try { prune(); } catch (e) { console.error('pageviews: prune failed', e); } }, DAY);
+  timer.unref();
+  if (server) server.once('close', () => clearInterval(timer));
+  return timer;
 }
 
 /** Dashboard numbers for the last `days` days, optionally for one page. */

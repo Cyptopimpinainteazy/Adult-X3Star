@@ -10,7 +10,7 @@
       "id": "1efff009f97826227eb58ea8c870fe39",
       "type": "A",
       "name": "www.x3star.live",
-      "content": "174.29.234.126",
+      "content": "[redacted-origin-ip]",
       "proxied": true,
       "ttl": 1,
       "comment": null
@@ -37,7 +37,7 @@
       "id": "e969eca9a832683fd3c5cd09e3eea1c7",
       "type": "A",
       "name": "x3star.live",
-      "content": "174.29.234.126",
+      "content": "[redacted-origin-ip]",
       "proxied": true,
       "ttl": 1,
       "comment": null

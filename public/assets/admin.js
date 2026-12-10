@@ -260,28 +260,30 @@ async function managePartner(reg, id) {
 }
 
 /* ---------------- page views ---------------- */
-let pvDays = 30, pvPath = '';
+let pvDays = 30, pvPath = '', pvReq = 0;
 async function pageviews() {
+  const req = ++pvReq;
   const t = await X3API.get(`/api/admin/pageviews?days=${pvDays}${pvPath ? '&path=' + encodeURIComponent(pvPath) : ''}`);
+  if (req !== pvReq || (location.hash || '').replace(/^#/, '') !== 'pageviews') return;   // a newer request or another view won
   const tt = t.totals, day = (i) => new Date(Date.now() - (t.days - 1 - i) * 864e5).toISOString().slice(5, 10);
   const devName = { desktop: 'Desktop', mobile: 'Phone', tablet: 'Tablet' };
   const from = (r) => (r === 'self' ? 'on-site' : r || 'direct');
-  const share = (v, rows) => { const n = rows.reduce((s, x) => s + x.views, 0); return n ? Math.round(v / n * 100) + '%' : ''; };
+  const share = (v) => (tt.views ? Math.round(v / tt.views * 100) + '%' : '');
   main().innerHTML = head('Page <em>views</em>', 'Every page x3star.live serves, counted on the server: no tracking script and no cookies. Crawlers and your own admin visits are left out.', '<button class="btn" id="pvRf">Refresh</button>') +
     tabs('pvTabs', [['7', '7 days'], ['30', '30 days'], ['90', '90 days']], String(pvDays)) +
-    (pvPath ? `<div class="panel pad row" style="justify-content:space-between;margin-bottom:16px"><span>Showing <b class="mono">${esc(pvPath)}</b> only · ${fmt.num(tt.allTime)} views all time</span><div class="row"><a class="btn sm" href="${esc(pvPath)}" target="_blank" rel="noopener">Open page ↗</a><button class="btn sm" id="pvAll">All pages</button></div></div>` : '') + `
-    <div class="grid g5">${[['Views · ' + t.days + 'd', fmt.num(tt.views), `${fmt.num(tt.allTime)} all time`], ['Unique visitors · ' + t.days + 'd', fmt.num(tt.visitors), tt.visitors ? `${(tt.views / tt.visitors).toFixed(1)} pages each` : 'no visits yet'], ['Views · 24h', fmt.num(tt.views24h), `${fmt.num(tt.visitors24h)} visitors`], ['On site now', fmt.num(tt.liveNow), 'last 5 minutes'], ['Bot hits filtered', fmt.num(tt.bots), 'crawlers · ' + t.days + 'd']].map(([k, v, sub]) => `<div class="panel kpi"><small>${k}</small><b>${v}</b><span>${sub}</span></div>`).join('')}</div>
+    (pvPath ? `<div class="panel pad row" style="justify-content:space-between;margin-bottom:16px"><span>Showing <b class="mono">${esc(pvPath)}</b> only · ${fmt.num(tt.allTime)} views in saved history</span><div class="row"><a class="btn sm" href="${esc(pvPath)}" target="_blank" rel="noopener">Open page ↗</a><button class="btn sm" id="pvAll">All pages</button></div></div>` : '') + `
+    <div class="grid g5">${[['Views · ' + t.days + 'd', fmt.num(tt.views), `${fmt.num(tt.allTime)} in saved history`], ['Unique visitors · ' + t.days + 'd', fmt.num(tt.visitors), tt.visitors ? `${(tt.views / tt.visitors).toFixed(1)} pages each` : 'no visits yet'], ['Views · 24h', fmt.num(tt.views24h), `${fmt.num(tt.visitors24h)} visitors`], ['On site now', fmt.num(tt.liveNow), 'last 5 minutes'], ['Bot hits filtered', fmt.num(tt.bots), 'crawlers · ' + t.days + 'd']].map(([k, v, sub]) => `<div class="panel kpi"><small>${k}</small><b>${v}</b><span>${sub}</span></div>`).join('')}</div>
     <div class="grid g2" style="margin-top:16px">
       <div class="panel pad"><h3 class="t">Views per day</h3>${bars(t.series.views, (v, i) => `${day(i)} · ${fmt.num(v)} views`, 'blue')}</div>
       <div class="panel pad"><h3 class="t">Unique visitors per day</h3>${bars(t.series.visitors, (v, i) => `${day(i)} · ${fmt.num(v)} visitors`, 'green')}</div>
     </div>
     ${pvPath ? '' : `<h3 class="t" style="margin:22px 0 10px">Pages <small>top ${t.pages.length} · ${t.days}d</small></h3>
-    <div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>Page</th><th class="r">Views</th><th class="r">Visitors</th><th class="r">Share</th><th></th></tr></thead><tbody>${t.pages.map(p => `<tr><td class="mono">${esc(p.path)}</td><td class="r num">${fmt.num(p.views)}</td><td class="r num">${fmt.num(p.visitors)}</td><td class="r dim">${share(p.views, t.pages)}</td>
+    <div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>Page</th><th class="r">Views</th><th class="r">Visitors</th><th class="r">Share</th><th></th></tr></thead><tbody>${t.pages.map(p => `<tr><td class="mono">${esc(p.path)}</td><td class="r num">${fmt.num(p.views)}</td><td class="r num">${fmt.num(p.visitors)}</td><td class="r dim">${share(p.views)}</td>
       <td class="r"><div class="row" style="justify-content:flex-end"><button class="btn sm" data-pv="${esc(p.path)}">Details</button><a class="btn sm" href="${esc(p.path)}" target="_blank" rel="noopener" aria-label="Open ${esc(p.path)}">↗</a></div></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No page views yet. They appear here as soon as someone opens the site.</td></tr>'}</tbody></table></div>`}
     <div class="grid g3" style="margin-top:16px">
       <div class="panel pad"><h3 class="t">Where visitors come from</h3><ul class="list">${t.referrers.map(x => `<li><span>${esc(x.referrer)}</span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">No visits yet</li>'}</ul></div>
-      <div class="panel pad"><h3 class="t">Devices</h3><ul class="list">${t.devices.map(x => `<li><span>${esc(devName[x.device] || x.device)} <span class="dim">· ${share(x.views, t.devices)}</span></span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">No visits yet</li>'}</ul></div>
-      <div class="panel pad"><h3 class="t">Campaigns <small>utm / c &amp; s tags</small></h3><ul class="list">${t.campaigns.map(x => `<li><span>${esc(x.campaign)} <span class="dim">· ${esc(x.source)}</span></span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">No tagged visits yet</li>'}</ul></div>
+      <div class="panel pad"><h3 class="t">Devices</h3><ul class="list">${t.devices.map(x => `<li><span>${esc(devName[x.device] || x.device)} <span class="dim">· ${share(x.views)}</span></span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">No visits yet</li>'}</ul></div>
+      <div class="panel pad"><h3 class="t">Campaigns <small>utm_campaign / utm_source, c / s</small></h3><ul class="list">${t.campaigns.map(x => `<li><span>${esc(x.campaign)} <span class="dim">· ${esc(x.source)}</span></span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">No tagged visits yet</li>'}</ul></div>
       ${t.countries.length ? `<div class="panel pad"><h3 class="t">Countries</h3><ul class="list">${t.countries.map(x => `<li><span class="mono">${esc(x.country)}</span><b>${fmt.num(x.views)}</b></li>`).join('')}</ul></div>` : ''}
     </div>
     <h3 class="t" style="margin:22px 0 10px">Latest visits</h3>

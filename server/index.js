@@ -239,11 +239,11 @@ app.use((err, req, res, _next) => {
 function start(port = cfg.PORT, host = cfg.HOST) {
   seed();
   require('./affiliates').ensureDefaults();
-  PV.startPruning();
   const feed = require('./feeds').importDirIfEmpty(path.join(__dirname, '..', 'seed', 'partner-feeds'));
   if (feed) console.log(`Imported partner videos: ${feed.added} added, ${feed.skipped} skipped`);
   const server = http.createServer(app);
   hub.init(server);
+  PV.startPruning(server);
   return new Promise((resolve) => server.listen(port, host, () => {
     const addr = server.address();
     console.log(`x3STAR listening on http://${addr.address === '0.0.0.0' ? 'localhost' : addr.address}:${addr.port}  (payments: ${cfg.PAYMENTS_MODE}, demo traffic: ${cfg.DEMO_TRAFFIC ? 'on' : 'off'})`);

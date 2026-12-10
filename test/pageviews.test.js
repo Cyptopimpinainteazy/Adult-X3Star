@@ -37,16 +37,16 @@ test('counts real page views and skips assets, API calls, dashboards, errors, bo
   assert.equal((await visit('/', { referer: 'https://www.google.com/search?q=x3star' })).status, 200);
   assert.equal((await visit('/jobs', { 'user-agent': PHONE, referer: base + '/' })).status, 200);
   assert.equal((await visit('/cam-model-guide?utm_campaign=denver&utm_source=ig')).status, 200);
-  await visit('/', { 'user-agent': GOOGLEBOT });                          // stored, flagged as a bot
-  await visit('/', {}, 'HEAD');                                           // not a page view
-  await visit('/', { 'sec-purpose': 'prefetch' });                       // speculative load
-  await visit('/assets/admin.js');                                        // static asset
-  await visit('/api/health');                                             // API
-  await visit('/admin');                                                  // internal dashboard
-  await visit('/studio');
+  assert.equal((await visit('/', { 'user-agent': GOOGLEBOT })).status, 200);         // stored, flagged as a bot
+  assert.equal((await visit('/', {}, 'HEAD')).status, 200);                           // not a page view
+  assert.equal((await visit('/', { 'sec-purpose': 'prefetch' })).status, 200);       // speculative load
+  assert.equal((await visit('/assets/admin.js')).status, 200);                        // static asset
+  assert.equal((await visit('/api/health')).status, 200);                             // API
+  assert.equal((await visit('/admin')).status, 200);                                  // internal dashboard
+  assert.equal((await visit('/studio')).status, 200);
   assert.equal((await visit('/no-such-page-here')).status, 404);          // error
   assert.equal((await visit('/index.html')).status, 301);                 // redirect
-  await visit('/', { cookie: adminCookie });                              // signed-in admin
+  assert.equal((await visit('/', { cookie: adminCookie })).status, 200);            // signed-in admin
   await settle();
 
   const rows = D.all('SELECT path, referrer, campaign, source, device, bot FROM pageviews ORDER BY id');
@@ -97,6 +97,11 @@ test('admin report validates input and is admin-only', async () => {
   const fan = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'fan@demo.x3star.local', password: 'demo-pass-123' }) });
   assert.equal(fan.status, 200);
   assert.equal((await fetch(base + '/api/admin/pageviews', { headers: { cookie: fan.headers.get('set-cookie').split(';')[0] } })).status, 403);
+});
+
+test('visitor hashes use a random per-install salt, not a public constant', () => {
+  const row = D.get("SELECT value FROM settings WHERE key = 'pageview_salt'");
+  assert.ok(row && /^[0-9a-f]{64}$/.test(row.value));
 });
 
 test('old rows are pruned past the retention window', () => {
