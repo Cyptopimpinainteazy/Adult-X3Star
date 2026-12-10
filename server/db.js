@@ -300,6 +300,21 @@ CREATE TABLE IF NOT EXISTS clicks (
   created_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS clicks_ts ON clicks(created_at);
+CREATE TABLE IF NOT EXISTS pageviews (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  path        TEXT NOT NULL,
+  referrer    TEXT NOT NULL DEFAULT '',     -- external host, 'self' for in-site navigation, '' for direct
+  campaign    TEXT NOT NULL DEFAULT '',
+  source      TEXT NOT NULL DEFAULT '',
+  device      TEXT NOT NULL DEFAULT 'desktop' CHECK (device IN ('desktop','mobile','tablet')),
+  country     TEXT NOT NULL DEFAULT '',
+  bot         INTEGER NOT NULL DEFAULT 0,
+  user_id     INTEGER,
+  visitor     TEXT NOT NULL DEFAULT '',     -- salted hash of IP + user agent; never the raw IP
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pageviews_ts ON pageviews(created_at);
+CREATE INDEX IF NOT EXISTS pageviews_path_ts ON pageviews(path, created_at);
 CREATE TABLE IF NOT EXISTS partner_videos (
   id          TEXT PRIMARY KEY,
   site        TEXT NOT NULL,

@@ -22,14 +22,14 @@ async function refreshCounts() {
   try { const o = await X3API.get('/api/admin/overview'); Q = o.queues; ['applications', 'uploads', 'payouts', 'reports'].forEach(k => { const n = $(`[data-cnt="${k}"]`); if (n) { n.textContent = Q[k] || ''; n.hidden = !Q[k]; } }); return o; } catch { return null; }
 }
 function shell() {
-  const nav = [['overview', 'Overview'], ['applications', 'Applications', 'applications'], ['users', 'Users'], ['creators', 'Creators'], ['employer-jobs', 'Employer directory'], ['moderation', 'Moderation', 'uploads'], ['payouts', 'Payouts', 'payouts'], ['reports', 'Reports', 'reports'], ['affiliates', 'Affiliates'], ['traffic', 'Traffic'], ['partners', 'Partners'], ['economy', 'Economy'], ['ledger', 'Ledger'], ['audit', 'Audit log']];
+  const nav = [['overview', 'Overview'], ['applications', 'Applications', 'applications'], ['users', 'Users'], ['creators', 'Creators'], ['employer-jobs', 'Employer directory'], ['moderation', 'Moderation', 'uploads'], ['payouts', 'Payouts', 'payouts'], ['reports', 'Reports', 'reports'], ['affiliates', 'Affiliates'], ['pageviews', 'Page views'], ['traffic', 'Traffic'], ['partners', 'Partners'], ['economy', 'Economy'], ['ledger', 'Ledger'], ['audit', 'Audit log']];
   app.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand">x3<span>STAR</span><small>Admin</small></div>
     ${nav.map(([k, l, c]) => `<a class="nav" href="#${k}" data-v="${k}">${l}${c ? `<span class="cnt" data-cnt="${c}" hidden></span>` : ''}</a>`).join('')}
     <div class="foot"><span>${esc(me.name)} · admin</span><a href="/" target="_blank" rel="noopener">Open fan app ↗</a><a href="/studio" target="_blank" rel="noopener">Creator Studio ↗</a><button class="btn sm" id="out">Sign out</button></div></aside>
     <button class="btn burger" id="burger" aria-label="Menu">☰</button><main class="main" id="main"></main></div>`;
   $('#out').onclick = async () => { await X3API.post('/api/auth/logout'); location.href = '/'; };
   $('#burger').onclick = () => $('#side').classList.toggle('open');
-  router({ overview, applications, users, creators, 'employer-jobs': employerDirectory, moderation, payouts, reports, affiliates, traffic, partners, economy, ledger, audit }, 'overview');
+  router({ overview, applications, users, creators, 'employer-jobs': employerDirectory, moderation, payouts, reports, affiliates, pageviews, traffic, partners, economy, ledger, audit }, 'overview');
   refreshCounts(); setInterval(refreshCounts, 30000);
 }
 const main = () => $('#main');
@@ -257,6 +257,39 @@ async function managePartner(reg, id) {
   $('[data-sadd]', m.root).onclick = async () => { const d = formData($('#newStat', m.root)); await guard(() => X3API.put('/api/admin/affiliates/' + id + '/stats/' + d.day, d), 'Saved'); reopen(); };
   $$('[data-sdel]', m.root).forEach(b => b.onclick = async () => { await guard(() => X3API.del('/api/admin/affiliates/' + id + '/stats/' + b.dataset.sdel), 'Deleted'); reopen(); });
   $('[data-csv]', m.root).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const csv = await f.text(); const r = await guard(() => X3API.post('/api/admin/affiliates/' + id + '/stats/import', { csv })); toast(`Imported ${r.imported} day${r.imported === 1 ? '' : 's'}`, 'ok'); reopen(); };
+}
+
+/* ---------------- page views ---------------- */
+let pvDays = 30, pvPath = '';
+async function pageviews() {
+  const t = await X3API.get(`/api/admin/pageviews?days=${pvDays}${pvPath ? '&path=' + encodeURIComponent(pvPath) : ''}`);
+  const tt = t.totals, day = (i) => new Date(Date.now() - (t.days - 1 - i) * 864e5).toISOString().slice(5, 10);
+  const devName = { desktop: 'Desktop', mobile: 'Phone', tablet: 'Tablet' };
+  const from = (r) => (r === 'self' ? 'on-site' : r || 'direct');
+  const share = (v, rows) => { const n = rows.reduce((s, x) => s + x.views, 0); return n ? Math.round(v / n * 100) + '%' : ''; };
+  main().innerHTML = head('Page <em>views</em>', 'Every page x3star.live serves, counted on the server: no tracking script and no cookies. Crawlers and your own admin visits are left out.', '<button class="btn" id="pvRf">Refresh</button>') +
+    tabs('pvTabs', [['7', '7 days'], ['30', '30 days'], ['90', '90 days']], String(pvDays)) +
+    (pvPath ? `<div class="panel pad row" style="justify-content:space-between;margin-bottom:16px"><span>Showing <b class="mono">${esc(pvPath)}</b> only · ${fmt.num(tt.allTime)} views all time</span><div class="row"><a class="btn sm" href="${esc(pvPath)}" target="_blank" rel="noopener">Open page ↗</a><button class="btn sm" id="pvAll">All pages</button></div></div>` : '') + `
+    <div class="grid g5">${[['Views · ' + t.days + 'd', fmt.num(tt.views), `${fmt.num(tt.allTime)} all time`], ['Unique visitors · ' + t.days + 'd', fmt.num(tt.visitors), tt.visitors ? `${(tt.views / tt.visitors).toFixed(1)} pages each` : 'no visits yet'], ['Views · 24h', fmt.num(tt.views24h), `${fmt.num(tt.visitors24h)} visitors`], ['On site now', fmt.num(tt.liveNow), 'last 5 minutes'], ['Bot hits filtered', fmt.num(tt.bots), 'crawlers · ' + t.days + 'd']].map(([k, v, sub]) => `<div class="panel kpi"><small>${k}</small><b>${v}</b><span>${sub}</span></div>`).join('')}</div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="panel pad"><h3 class="t">Views per day</h3>${bars(t.series.views, (v, i) => `${day(i)} · ${fmt.num(v)} views`, 'blue')}</div>
+      <div class="panel pad"><h3 class="t">Unique visitors per day</h3>${bars(t.series.visitors, (v, i) => `${day(i)} · ${fmt.num(v)} visitors`, 'green')}</div>
+    </div>
+    ${pvPath ? '' : `<h3 class="t" style="margin:22px 0 10px">Pages <small>top ${t.pages.length} · ${t.days}d</small></h3>
+    <div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>Page</th><th class="r">Views</th><th class="r">Visitors</th><th class="r">Share</th><th></th></tr></thead><tbody>${t.pages.map(p => `<tr><td class="mono">${esc(p.path)}</td><td class="r num">${fmt.num(p.views)}</td><td class="r num">${fmt.num(p.visitors)}</td><td class="r dim">${share(p.views, t.pages)}</td>
+      <td class="r"><div class="row" style="justify-content:flex-end"><button class="btn sm" data-pv="${esc(p.path)}">Details</button><a class="btn sm" href="${esc(p.path)}" target="_blank" rel="noopener" aria-label="Open ${esc(p.path)}">↗</a></div></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No page views yet. They appear here as soon as someone opens the site.</td></tr>'}</tbody></table></div>`}
+    <div class="grid g3" style="margin-top:16px">
+      <div class="panel pad"><h3 class="t">Where visitors come from</h3><ul class="list">${t.referrers.map(x => `<li><span>${esc(x.referrer)}</span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">No visits yet</li>'}</ul></div>
+      <div class="panel pad"><h3 class="t">Devices</h3><ul class="list">${t.devices.map(x => `<li><span>${esc(devName[x.device] || x.device)} <span class="dim">· ${share(x.views, t.devices)}</span></span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">No visits yet</li>'}</ul></div>
+      <div class="panel pad"><h3 class="t">Campaigns <small>utm / c &amp; s tags</small></h3><ul class="list">${t.campaigns.map(x => `<li><span>${esc(x.campaign)} <span class="dim">· ${esc(x.source)}</span></span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">No tagged visits yet</li>'}</ul></div>
+      ${t.countries.length ? `<div class="panel pad"><h3 class="t">Countries</h3><ul class="list">${t.countries.map(x => `<li><span class="mono">${esc(x.country)}</span><b>${fmt.num(x.views)}</b></li>`).join('')}</ul></div>` : ''}
+    </div>
+    <h3 class="t" style="margin:22px 0 10px">Latest visits</h3>
+    <div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Page</th><th>From</th><th>Device</th>${t.countries.length ? '<th>Country</th>' : ''}</tr></thead><tbody>${t.recent.map(v => `<tr><td class="dim">${fmt.ago(v.created_at)}</td><td class="mono">${esc(v.path)}</td><td>${esc(from(v.referrer))}</td><td>${esc(devName[v.device] || v.device)}</td>${t.countries.length ? `<td class="mono">${esc(v.country || '—')}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${t.countries.length ? 5 : 4}" class="empty">No visits yet.</td></tr>`}</tbody></table></div>`;
+  wireTabs('pvTabs', (d) => { pvDays = Number(d); pageviews(); });
+  $('#pvRf').onclick = pageviews;
+  const allBtn = $('#pvAll'); if (allBtn) allBtn.onclick = () => { pvPath = ''; pageviews(); };
+  $$('[data-pv]').forEach(b => b.onclick = () => { pvPath = b.dataset.pv; pageviews(); });
 }
 
 /* ---------------- traffic ---------------- */
