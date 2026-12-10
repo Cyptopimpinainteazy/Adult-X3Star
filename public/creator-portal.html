@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>X3STAR Creator Portal</title>
+  <link rel="stylesheet" href="assets/creator-portal.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="logo">x3STAR <span>Portal</span></div>
+    <nav>
+      <a href="#dashboard" class="active">Dashboard</a>
+      <a href="#academy">Creator Academy</a>
+      <a href="#business">Business Center</a>
+      <a href="#growth">Growth & Marketing</a>
+      <a href="#safety">Safety</a>
+      <a href="#cert">Certification</a>
+    </nav>
+  </aside>
+
+  <main class="content">
+    <header class="topbar">
+      <div class="user">Creator · Luna <span class="badge neon-green">Level 3</span></div>
+      <div class="notifications">3 new</div>
+    </header>
+
+    <section id="dashboard" class="panel active">
+      <h1>Creator Dashboard</h1>
+      <div class="grid">
+        <div class="card glow">
+          <h3>Academy Progress</h3>
+          <div class="progress-ring" data-percent="42">
+            <svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="40"/><circle class="fg" cx="50" cy="50" r="40"/></svg>
+            <div class="label">42%</div>
+          </div>
+        </div>
+        <div class="card glow">
+          <h3>Earnings (Simulated)</h3>
+          <div class="stat">$1,247 <span class="up">+18%</span></div>
+          <canvas id="earningsChart" width="300" height="120"></canvas>
+        </div>
+        <div class="card glow">
+          <h3>Audience</h3>
+          <div class="stat">1.2k active</div>
+          <div class="mini-bars"></div>
+        </div>
+        <div class="card glow">
+          <h3>Next Milestone</h3>
+          <p>Complete "Getting Paid" course</p>
+          <div class="badge neon-pink">Unlock VIP Tools</div>
+        </div>
+      </div>
+      <div class="recommendations">
+        <h3>Recommended Tasks</h3>
+        <ul>
+          <li>Finish OBS setup lesson</li>
+          <li>Review expense tracker</li>
+          <li>Update tip menu</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="academy" class="panel">
+      <h1>Creator Academy</h1>
+      <div class="course-list" id="courseList"></div>
+    </section>
+
+    <!-- Other sections similar, placeholder for brevity in prototype -->
+    <section id="business" class="panel">
+      <h1>Business Center</h1>
+      <div class="card">Earnings overview, expense tracking, tax notes (educational only). Integration with existing payouts required.</div>
+    </section>
+
+    <section id="growth" class="panel">
+      <h1>Growth & Marketing</h1>
+      <div class="card">Content calendar, referral tracking, audience retention tools. Simulated metrics.</div>
+    </section>
+
+    <section id="safety" class="panel">
+      <h1>Safety & Protection</h1>
+      <div class="card">Privacy, scam awareness, content rights. Clear educational disclaimers.</div>
+    </section>
+
+    <section id="cert" class="panel">
+      <h1>Certification</h1>
+      <div class="card">Skill levels and certificates unlock after course completion. Prototype tracks in localStorage.</div>
+    </section>
+  </main>
+
+  <script src="assets/creator-portal.js"></script>
+</body>
+</html>
