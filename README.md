@@ -97,14 +97,17 @@ See [`.env.example`](.env.example). The important ones:
 
 | Variable | Default | |
 |---|---|---|
-| `PAYMENTS_MODE` | `test` | `test` credits diamond purchases instantly and flags orders `test=1`. `disabled` blocks purchases. |
+| `PAYMENTS_MODE` | production: `disabled`; development: `test` | `test` credits diamond purchases instantly and flags orders `test=1`. `disabled` blocks purchases. |
 | `AUTO_APPROVE_UPLOADS` | `0` | Keep at 0 so every upload goes through moderation |
-| `DEMO_TRAFFIC` | `1` | Simulated chat, gifts and entrances so rooms feel alive. **Turn off in production.** |
-| `SEED_DEMO` | `1` | Seed demo data into an empty database |
+| `DEMO_TRAFFIC` | production: `0`; development: `1` | Simulated chat, gifts and entrances for development. |
+| `SEED_DEMO` | production: `0`; development: `1` | Seed demo data into an empty database |
 | `COOKIE_SECURE`, `TRUST_PROXY` | prod: on | Set behind a TLS-terminating proxy |
 | `DATA_DIR` | `./data` | SQLite database + uploads. **Back this up.** |
+| `WS_ALLOWED_ORIGINS` | empty | Additional exact browser origins for WebSocket connections on `/ws`; comma-separated, at most eight origins and 2048 characters. |
 
 All economy values (prices, odds, rewards, payout rates, affiliate links) are edited live in **Admin → Economy**.
+
+WebSocket browser connections accept `SITE_URL` when configured; otherwise they use the request's existing same-origin check. To serve an explicitly trusted alias while keeping canonical URLs unchanged, set `WS_ALLOWED_ORIGINS=https://casting.x3star.net` alongside the intended `SITE_URL`. Entries must be plain HTTP(S) origins without wildcards, credentials, paths, query strings or fragments. Scheme and port are part of the match. Invalid or oversized configuration stops startup. This setting only extends the WebSocket origin allowlist; API origin checks and session authorization remain in force.
 
 ### Site verification files
 
@@ -183,7 +186,7 @@ node --test test/jobs.test.js test/star-jobs-pages.test.js
 
 **Search configuration:** set `SITE_URL` to the verified canonical public origin, such as `https://your-domain.example` (no path/query/credentials), before publishing. It controls canonical tags, social metadata, guide URLs, robots and sitemap origins. Leave it blank for local request-based URLs. It is not a deployment command and does not change DNS.
 
-**Denver campaign:** `/casting/colorado/denver` is an 18+ Denver, Colorado interest-inquiry destination using the existing private application queue and separate partner choices. It preselects Colorado, records the exact campaign entry path separately from the visitor's actual state, and retains source/creative attribution. It is `noindex,follow` and outside the organic sitemap. [Three ad drafts and two owned-channel posts](campaigns/denver-casting/ADS.md) and a [delivery plan](campaigns/denver-casting/PLAN.md) are ready for review; no ad account, budget, dates, public deployment or paid delivery is activated by this feature.
+**Denver campaign:** `/casting/colorado/denver` is an 18+ Denver, Colorado interest-inquiry destination using the existing private application queue and separate partner choices. The casting hub and Colorado guide link directly to it. It preselects Colorado, records the exact campaign entry path separately from the visitor's actual state, and retains source/creative attribution. It is `noindex,follow` and outside the organic sitemap. Admin application cards include a **Reply by email** action that opens your email app; it does not send an automatic message. [Three ad drafts and two owned-channel posts](campaigns/denver-casting/ADS.md) and a [delivery plan](campaigns/denver-casting/PLAN.md) are ready for review; no ad account, budget, dates, public deployment or paid delivery is activated by this feature.
 
 **State publishing policy:** California, Colorado, Florida, Nevada, New York and Texas have developed state guidance with official planning resources and are initially indexable. The other 44 state conversion pages work for visitors and campaigns but carry `noindex,follow` and stay outside the sitemap until their local editorial material is developed. All remain crawlable so search engines can read those directives. This is an editorial rollout policy, not a guarantee of Google indexing or rankings. To develop another state, update its entry in `server/content/states.js`, verify its resources and guidance, then change `indexable` and `updated` after review.
 
@@ -241,6 +244,10 @@ Your Chaturbate linking codes are built in (`shared/partners.js`): all three pro
 - **Creator links:** "Also live on BongaCams" uses `https://bongacams.com/track?c=846478&csurl=…/{room}` by default (Admin → Economy → Affiliates).
 
 ## Going to production
+
+For an intake/referral launch, use `main` and explicitly set `SEED_DEMO=0`, `DEMO_TRAFFIC=0`, `PAYMENTS_MODE=disabled`, `JOB_BILLING_MODE=disabled`, and `SITE_URL` to the verified public HTTPS origin. This supports casting applications, separate partner redirects and employer account/draft intake. It does not activate native paid broadcasting or paid employer publication. The production setup script now uses these defaults for **new** installations; it preserves existing `.env` files, so review an older installation's settings separately. The supplied `.env.example` also starts with demos and purchases disabled; opt in to simulations only for development.
+
+Back up SQLite using its backup API and preserve `.env` and uploads before updating. Verify `/api/health` reports `payments: "disabled"` and `demoTraffic: false`, load `/casting/colorado/denver` and `/employers`, then run `npm run check:seo -- https://your-public-origin.example`. Keep the prior commit and data backup for rollback. Demo rows already present in an existing database need a separate reviewed cleanup or archival operation; changing `SEED_DEMO` does not remove them.
 
 1. Run behind a TLS proxy (Caddy, nginx or Cloudflare) with `NODE_ENV=production`, `COOKIE_SECURE=1` and `TRUST_PROXY=1`. Forward WebSocket upgrades on `/ws`.
 2. Set `DEMO_TRAFFIC=0` and `SEED_DEMO=0`, and delete demo rows (`demo=1`) if you seeded them.

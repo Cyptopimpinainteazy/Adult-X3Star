@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "verifiedAt": "2026-12-01T18:45:14.442Z",
+  "sourceCommit": "83421f51ef07c7ecd76ffc6974f216b29853a29b",
+  "endpoint": "wss://casting.x3star.net/ws",
+  "checks": [
+    {
+      "origin": "https://casting.x3star.net",
+      "hello": true,
+      "pong": true,
+      "demo": false
+    },
+    {
+      "origin": "https://x3star.live",
+      "hello": true,
+      "pong": true,
+      "demo": false
+    },
+    {
+      "origin": "https://unlisted.invalid",
+      "status": 403,
+      "rejected": true
+    }
+  ],
+  "limits": [
+    "WebSocket transport only; native live media and payments are not enabled."
+  ]
+}

@@ -154,7 +154,8 @@ function verifyOrigin({ origin, req }, done) {
     let protocol = req.socket.encrypted ? 'https' : 'http';
     if (cfg.TRUST_PROXY && req.headers['x-forwarded-proto']) protocol = req.headers['x-forwarded-proto'].split(',')[0].trim();
     const expected = cfg.SITE_URL || `${protocol}://${req.headers.host}`;
-    done(['http:', 'https:'].includes(source.protocol) && source.origin === expected, 403);
+    const plain = ['http:', 'https:'].includes(source.protocol) && !source.username && !source.password && source.pathname === '/' && !source.search && !source.hash;
+    done(plain && (source.origin === expected || cfg.WS_ALLOWED_ORIGINS.includes(source.origin)), 403);
   } catch { done(false, 403); }
 }
 
@@ -197,9 +198,11 @@ function init(server) {
       }
     });
   });
-  setInterval(() => { for (const ws of clients) { if (!ws.alive) { ws.terminate(); clients.delete(ws); continue; } ws.alive = false; try { ws.ping(); } catch {} } }, 30000).unref();
-  setInterval(tick, 1000).unref();
-  if (cfg.DEMO_TRAFFIC) (function loop() { setTimeout(() => { try { demoTick(); } catch {} loop(); }, 700 + Math.random() * 1600).unref(); })();
+  const heartbeatTimer = setInterval(() => { for (const ws of clients) { if (!ws.alive) { ws.terminate(); clients.delete(ws); continue; } ws.alive = false; try { ws.ping(); } catch {} } }, 30000).unref();
+  const pkTimer = setInterval(tick, 1000).unref();
+  let demoTimer;
+  if (cfg.DEMO_TRAFFIC) (function loop() { demoTimer = setTimeout(() => { try { demoTick(); } catch {} loop(); }, 700 + Math.random() * 1600).unref(); })();
+  server.once('close', () => { clearInterval(heartbeatTimer); clearInterval(pkTimer); clearTimeout(demoTimer); });
 }
 
 module.exports = { init, broadcast, sendToUser, pkGift, pkSide, pkPublic, hourlyPublic, hourlyTouch, clientCount: () => clients.size };

@@ -1,0 +1,100 @@
+{
+  "ok": true,
+  "origin": "https://casting.x3star.net",
+  "verifiedAt": "2026-12-01T18:37:57.312956+00:00",
+  "denverTime": "2026-12-01T11:37:57.313422-07:00",
+  "sourceCommit": "9a20a9080d0fd983ef2e77f30b6d688127650e1a",
+  "node": "v26.8.1",
+  "checks": {
+    "health": {
+      "status": 200,
+      "payments": "disabled",
+      "demoTraffic": false
+    },
+    "/": {
+      "status": 200
+    },
+    "/casting": {
+      "status": 200
+    },
+    "/casting/colorado": {
+      "status": 200
+    },
+    "/casting/colorado/denver": {
+      "status": 200,
+      "canonical": "https://x3star.live/casting/colorado/denver",
+      "robots": "noindex, follow",
+      "partnerChoices": 1
+    },
+    "/employers": {
+      "status": 200
+    },
+    "/partners": {
+      "status": 200
+    },
+    "/blog": {
+      "status": 200
+    },
+    "/robots.txt": {
+      "status": 200
+    },
+    "/sitemap.xml": {
+      "status": 200
+    },
+    "/assets/admin.js": {
+      "status": 200,
+      "sha256": "8c543bb4f8c69e45a69ad60e6708477d90ead7f4ca92cc62775545779ae39223",
+      "matchesDeployedFile": true
+    },
+    "/assets/casting.js": {
+      "status": 200,
+      "sha256": "8e7b5db045f3c6646cc830a90b250d460ba4ea31b889099adae466b0f010a96a",
+      "matchesDeployedFile": true
+    },
+    "privateQueueUnauthenticated": {
+      "status": 401,
+      "cacheControl": "no-store"
+    },
+    "adultConfirmationRequired": {
+      "status": 400
+    },
+    "crossOriginRejected": {
+      "status": 403
+    },
+    "applicationStored": {
+      "status": 201,
+      "synthetic": true
+    },
+    "duplicateRejected": {
+      "status": 409
+    },
+    "privateQueueReadback": {
+      "status": 200,
+      "applicationId": 2,
+      "campaignMatches": true,
+      "cacheControl": "no-store",
+      "secureHttpOnlySession": true
+    },
+    "employerDashboard": {
+      "status": 200
+    },
+    "productionRestartPersistence": {
+      "applicationId": 2,
+      "sessionSurvived": true,
+      "oldPid": 1603402,
+      "newPid": 1606534
+    },
+    "syntheticApplicationExcludedFromPendingLeads": {
+      "status": 200,
+      "applicationId": 2
+    },
+    "adminLogout": {
+      "status": 200
+    }
+  },
+  "limits": [
+    "Synthetic inquiry is not a client or booking.",
+    "No email sent, no ad spend, no payment charged.",
+    "Browser visual review unavailable."
+  ]
+}

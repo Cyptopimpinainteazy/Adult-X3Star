@@ -1,0 +1,128 @@
+{
+  "status": "public_intake_live",
+  "verifiedAt": "2026-12-01T18:47:37.228878+00:00",
+  "denverTime": "2026-12-01T11:47:37.229015-07:00",
+  "sourceCommit": "83421f51ef07c7ecd76ffc6974f216b29853a29b",
+  "branch": "fix/denver-public-launch",
+  "publicOrigin": "https://casting.x3star.net",
+  "creatorIntake": "https://casting.x3star.net/casting/colorado/denver",
+  "employerIntake": "https://casting.x3star.net/employers",
+  "intendedOrigin": {
+    "url": "https://x3star.live",
+    "status": "registry_delegation_published_cloudflare_zone_activation_pending",
+    "registrarAcceptedAt": "2026-12-01T18:29:06.693Z",
+    "nameservers": [
+      "elmo.ns.cloudflare.com",
+      "tegan.ns.cloudflare.com"
+    ],
+    "lastIndependentCheck": "2026-12-01T18:47:06Z"
+  },
+  "verification": {
+    "fullTests": {
+      "command": "PATH=/home/lojak/.nvm/versions/node/v24.22.1/bin:$PATH npm test",
+      "tests": 150,
+      "passed": 150,
+      "failed": 0,
+      "skipped": 0,
+      "durationMs": 10767.913336,
+      "node": "v24.22.1",
+      "logSha256": "5327278a03cbcb63036de67c82159fb6ceb10f9b790d08acd52314c1d313726f"
+    },
+    "build": {
+      "command": "npm run build:standalone",
+      "result": "pass",
+      "scope": "Offline fan-app artifact; live casting and employer intake use the Node server"
+    },
+    "shell": {
+      "command": "bash -n scripts/setup-server.sh",
+      "result": "pass"
+    },
+    "diff": {
+      "command": "git diff --check",
+      "result": "pass"
+    },
+    "publicIntakeEvidence": "denver-public-intake-20261201.json",
+    "publicIntakeApiCodeUnchangedSinceEvidence": true,
+    "publicWebSocketEvidence": "denver-public-websocket-20261201.json",
+    "publicSeo": {
+      "command": "node scripts/check-seo.js https://casting.x3star.net",
+      "result": "pass",
+      "canonicalOrigin": "https://x3star.live",
+      "pagesChecked": 72,
+      "articlesChecked": 58,
+      "topicGuidesChecked": 3,
+      "uniqueTitles": 72,
+      "uniqueDescriptions": 72
+    },
+    "independentReviews": "Native read-only reviewers inspected resulting changes; final configuration/WebSocket checks passed 11/11 with no remaining findings",
+    "independentPublicHttpCheck": {
+      "verifiedAt": "2026-12-01T18:47:26Z",
+      "creatorStatus": 200,
+      "employerStatus": 200,
+      "healthStatus": 200
+    },
+    "diagnosticUserAgent": "X3STARLaunchVerifier/1.0; stock Python user agent receives Cloudflare Browser Integrity Check 1010; protections unchanged"
+  },
+  "production": {
+    "host": "x3star1",
+    "appDirectory": "/home/lojak/x3star",
+    "appPort": 6969,
+    "runtimeNode": "v26.8.1",
+    "service": "x3star",
+    "serviceEnabled": true,
+    "tunnelService": "cloudflared-dx3hack-faucet",
+    "tunnelServiceEnabled": true,
+    "seedDemo": false,
+    "demoTraffic": false,
+    "payments": "disabled",
+    "employerBilling": "disabled",
+    "wsAllowedOrigins": [
+      "https://casting.x3star.net"
+    ]
+  },
+  "preservation": {
+    "usersBefore": 43,
+    "usersAfter": 43,
+    "disabledDemoLogins": 42,
+    "suspendedDemoCreators": 16,
+    "originalApplicationPreserved": true,
+    "pendingApplications": 1,
+    "rejectedSyntheticLaunchChecks": 1,
+    "backupDirectory": "/home/lojak/x3star-backups/denver-launch-20261201-1796149483",
+    "unrelatedLocal8080ServicePreserved": true,
+    "untrackedUserDocsAndWorktreesPreserved": true
+  },
+  "routing": {
+    "tunnelId": "19ead828-b87a-4de8-a250-9139f66ce150",
+    "configSha256": "bd05dd7ebb280eff37c8dcd80dd02fe2a53267a600ebedd29b43d08cfacd8c0a",
+    "configBackup": "/etc/cloudflared/dx3hack-faucet.yml.bak.casting-owned-domain-20261201T183650Z",
+    "readyConnections": 4,
+    "preservedRouteChecks": {
+      "faucetHealthBefore": 404,
+      "faucetHealthAfter": 404,
+      "swarmBefore": 200,
+      "swarmAfter": 200
+    },
+    "dnsBefore": "denver-launch-dns-before.json",
+    "wildcardVercelDestinationPreserved": "cname.vercel-dns-016.com"
+  },
+  "acquisition": {
+    "audiences": [
+      "Denver adult creators 18+",
+      "employers"
+    ],
+    "paidSpendAuthorizedUsd": 0,
+    "paidSpendExecutedUsd": 0,
+    "externalPostsPublished": 0,
+    "draftCopy": "../campaigns/denver-casting/ADS.md",
+    "actualNewClientsVerified": 0,
+    "revenueClaimedUsd": 0
+  },
+  "remaining": [
+    "x3star.live awaits Cloudflare activation and resolver propagation; stable owned casting.x3star.net is public now.",
+    "Paid employer publication requires owner-approved pricing and actual invoice instructions.",
+    "Official publishing account/channel is not connected; free launch copy is prepared.",
+    "Native paid broadcasting and card processing remain unconnected; no scheduled audition or paid booking is announced.",
+    "Browser visual review was unavailable; HTTP/API, actual SQLite persistence and WSS transport were verified."
+  ]
+}
