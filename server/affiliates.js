@@ -22,7 +22,8 @@ const DEFAULTS = [
   { id: 'CB', name: 'Chaturbate', kind: 'cam', status: 'active', website: 'https://chaturbate.com', dashboard_url: 'https://chaturbate.com/affiliates/', affiliate_id: 'Ji03i', payout: 'revshare', revshare_pct: 20, per_join_usd: 0, per_spender_usd: 0, program: 'Revshare: 20% of money spent + $50 per broadcaster + 5% referred affiliate income', notes: 'Campaign Ji03i, room cock_da_hammer. Links and placements: Admin → Partners.', builtin: 1 },
   { id: 'BC', name: 'BongaCams', kind: 'cam', status: 'active', website: 'https://bongacams.com', dashboard_url: 'https://bongacash.com', affiliate_id: '846478', payout: 'unknown', revshare_pct: 0, per_join_usd: 0, per_spender_usd: 0, program: '', notes: 'Video export feed + "Also live on BongaCams" links. Set the payout plan you chose in BongaCash.', builtin: 1 },
   { id: 'SM', name: 'Streamate (CamBuilder)', kind: 'cam', status: 'pending', website: 'https://www.cambuilder.com', dashboard_url: 'https://www.cambuilder.com', affiliate_id: '', payout: 'hybrid_join', revshare_pct: 30, per_join_usd: 30, per_spender_usd: 0, program: '$30 per join + 30% lifetime revenue share', notes: 'Waiting for approval. Add link codes once approved.', builtin: 0 },
-  { id: 'SD', name: 'Sex doll store (GoAffPro)', kind: 'shop', status: 'pending', website: '', dashboard_url: 'https://sexdollpartner.goaffpro.com/products', affiliate_id: '', payout: 'commission', revshare_pct: 0, per_join_usd: 0, per_spender_usd: 0, program: '', notes: 'Paste your referral link and commission rate from the GoAffPro portal.', builtin: 0 }
+  { id: 'SD', name: 'Sex doll store (GoAffPro)', kind: 'shop', status: 'pending', website: '', dashboard_url: 'https://sexdollpartner.goaffpro.com/products', affiliate_id: '', payout: 'commission', revshare_pct: 0, per_join_usd: 0, per_spender_usd: 0, program: '', notes: 'Paste your referral link and commission rate from the GoAffPro portal.', builtin: 0 },
+  { id: 'SP', name: 'SinParty', kind: 'cam', status: 'active', website: 'https://sinparty.com', dashboard_url: '', affiliate_id: 'lp_336046 / josh-jacobsen', payout: 'unknown', revshare_pct: 0, per_join_usd: 0, per_spender_usd: 0, program: 'Affiliate terms not yet recorded', notes: 'Tracking link supplied by the owner. API reporting is disabled until the exposed credential is revoked and official API documentation is verified.', builtin: 1 }
 ];
 
 function ensureDefaults() {
@@ -31,6 +32,12 @@ function ensureDefaults() {
     if (get('SELECT id FROM affiliate_partners WHERE id = ?', p.id)) continue;
     run(`INSERT INTO affiliate_partners (id, name, kind, status, website, dashboard_url, affiliate_id, payout, revshare_pct, per_join_usd, per_spender_usd, program, notes, builtin, created_at, updated_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, p.id, p.name, p.kind, p.status, p.website, p.dashboard_url, p.affiliate_id, p.payout, p.revshare_pct, p.per_join_usd, p.per_spender_usd, p.program, p.notes, p.builtin, now, now);
+  }
+  // Seed the owner's supplied SinParty link once; the generic affiliate redirect logs placement clicks.
+  const sinPartyUrl = 'https://sinparty.com/tube?linkId=lp_336046&sourceId=josh-jacobsen';
+  if (get('SELECT id FROM affiliate_partners WHERE id = ?', 'SP') && !get('SELECT id FROM affiliate_links WHERE partner_id = ? AND url = ?', 'SP', sinPartyUrl)) {
+    run('INSERT INTO affiliate_links (partner_id, label, sub, url, slot, active, sort, created_at) VALUES (?,?,?,?,?,?,?,?)',
+      'SP', 'Watch on SinParty', 'Featured video', sinPartyUrl, 'ad:970x250', 1, 50, now);
   }
 }
 

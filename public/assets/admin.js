@@ -149,7 +149,7 @@ async function reports() {
 /* ---------------- affiliates: rankings, partners, links, stats ---------------- */
 let affDays = 30, affSort = 'earnings';
 const PAYOUT_LABEL = { revshare: 'Revenue share', per_join: 'Per join', per_spender: 'Per spender', hybrid_join: 'Per join + revshare', hybrid_spender: 'Per spender + revshare', commission: 'Commission on sales', flat: 'Flat fee', unknown: 'Not set' };
-const SLOT_LABEL = { footer: 'Footer · More live cams', apply: 'Creator apply page', 'ad:728x90': 'Ad · 728×90 banner', 'ad:300x600': 'Ad · 300×600 tower', 'ad:970x250': 'Ad · 970×250 footer', none: 'Not placed (link only)' };
+const SLOT_LABEL = { footer: 'Footer · More live cams', apply: 'Creator apply page', 'ad:728x90': 'Ad · 728×90 banner', 'ad:300x600': 'Ad · 300×600 tower', 'ad:970x250': 'Ad · 970×250 billboard', none: 'Not placed (link only)' };
 const money = (n) => '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const statusTag = (s) => `<span class="tag ${s === 'active' ? 'live' : s}">${esc(s)}</span>`;
 function spark(clicks, earnings) {
@@ -278,7 +278,7 @@ async function partners() {
   const cb = d.config, overrides = cfgRes.overrides;
   const clicks = Object.fromEntries((t.byPlacement || []).map(x => [x.placement, x.clicks]));
   const progs = d.programs, tourOpts = (sel, roomOnly) => d.tours.filter(x => !roomOnly || x.room).map(x => `<option value="${esc(x.key)}" ${x.key === sel ? 'selected' : ''}>${esc(x.label)}</option>`).join('');
-  const slotName = { footer: 'Footer · More live cams', 'ad:728x90': 'Ad · 728×90 banner', 'ad:300x600': 'Ad · 300×600 tower', 'ad:970x250': 'Ad · 970×250 footer', apply: 'Creator apply page' };
+  const slotName = { footer: 'Footer · More live cams', 'ad:728x90': 'Ad · 728×90 banner', 'ad:300x600': 'Ad · 300×600 tower', 'ad:970x250': 'Ad · 970×250 billboard', apply: 'Creator apply page' };
   main().innerHTML = head('Partner <em>links</em>', 'Your Chaturbate affiliate links. Every link on the site goes through /go/… so the click is counted here first, and carries a <span class="mono">track</span> tag so the same placement shows up in your Chaturbate stats.', '<button class="btn pri" id="pSave">Save partner settings</button>') + `
     <div class="panel pad"><div class="row" style="justify-content:space-between"><div><h3 class="t" style="margin:0">Chaturbate</h3><p class="note" style="margin:4px 0 0">Turn off to hide every Chaturbate link on the site.</p></div><button class="switch ${cb.enabled ? 'on' : ''}" id="pOn" role="switch" aria-checked="${cb.enabled}" aria-label="Chaturbate links on"></button></div>
       <div class="row" style="justify-content:space-between;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"><div><b>Live now on Chaturbate grid</b><p class="note" style="margin:4px 0 0">Real live rooms (thumbnails, viewers, tags) from Chaturbate's online-rooms feed on Home, Live and Niches. Clicks use your room link and count as <span class="mono">live_grid</span>.</p></div><button class="switch ${cb.liveGrid !== false ? 'on' : ''}" id="pGrid" role="switch" aria-label="Live grid on"></button></div></div>

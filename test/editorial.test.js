@@ -107,7 +107,7 @@ test('journal articles are full HTML with visible metadata matching BlogPosting'
   assert.equal(res.status, 200);
   const html = await res.text();
   const slugs = [...new Set([...html.matchAll(/href="\/blog\/([a-z0-9-]+)"/g)].map(m => m[1]))];
-  assert.equal(slugs.length, 58);
+  assert.equal(slugs.length, 65);
   for (const slug of slugs) {
     const page = await fetch(base + '/blog/' + slug + '?utm_source=test');
     assert.equal(page.status, 200, slug);
@@ -132,7 +132,7 @@ test('journal articles are full HTML with visible metadata matching BlogPosting'
 });
 
 test('journal audiences, search and recruitment actions match the reader', async () => {
-  const cases = [['creators', 26, '/casting?utm_content=', '/casting#apply'], ['affiliates', 16, '/partners?utm_content=', '/partners#inquire'], ['hiring', 16, '/employers', '/employers']];
+  const cases = [['creators', 30, '/casting?utm_content=', '/casting#apply'], ['affiliates', 17, '/partners?utm_content=', '/partners#inquire'], ['hiring', 18, '/employers', '/employers']];
   for (const [audience, expected, action, headerAction] of cases) {
     const response = await fetch(base + '/blog?audience=' + audience);
     assert.equal(response.status, 200);
@@ -162,7 +162,7 @@ test('sitemap lists canonical indexable pages with maintained content dates', as
   const response = await fetch(base + '/sitemap.xml', { headers: { host: 'untrusted.example' } });
   assert.equal(response.status, 200);
   const xml = await response.text();
-  assert.equal((xml.match(/<loc>/g) || []).length, 72);
+  assert.equal((xml.match(/<loc>/g) || []).length, 79);
   assert.match(xml, /<loc>https:\/\/creators\.example\/casting\/colorado<\/loc><lastmod>2026-11-27<\/lastmod>/);
   assert.doesNotMatch(xml, /casting\/alabama|untrusted\.example|utm_|\/go\//);
   const robots = await (await fetch(base + '/robots.txt')).text();
@@ -172,7 +172,7 @@ test('sitemap lists canonical indexable pages with maintained content dates', as
 
 test('permanent topic guides connect each audience to useful reading paths', async () => {
   const { TOPICS } = require('../server/content/journal-topics');
-  const counts = { creators: 26, affiliates: 16, hiring: 16 };
+  const counts = { creators: 30, affiliates: 17, hiring: 18 };
   const hub = await (await fetch(base + '/blog')).text();
   assert.match(hub, /<h1>Adult-industry guides/);
   assert.match(hub, /<h2>Explore the guides<\/h2>/);
@@ -253,8 +253,8 @@ test('home aliases consolidate attribution and informational guide avoids explic
 test('reusable SEO gate checks the running site and rejects a broken canonical', async () => {
   const { checkSeo } = require('../scripts/check-seo');
   const report = await checkSeo(base);
-  assert.equal(report.pagesChecked, 72);
-  assert.equal(report.articlesChecked, 58);
+  assert.equal(report.pagesChecked, 79);
+  assert.equal(report.articlesChecked, 65);
   assert.equal(report.topicGuidesChecked, 3);
   assert.equal(report.canonicalOrigin, 'https://creators.example');
   const http = require('node:http');

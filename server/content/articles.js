@@ -368,6 +368,7 @@ const NEW_ARTICLES = [
   ...require('./journal-affiliates'),
   ...require('./journal-hiring')
 ];
-ARTICLES.push(...NEW_ARTICLES);
+const REPLACEMENT_ARTICLES = require('./journal-replacements');
+ARTICLES.push(...NEW_ARTICLES, ...REPLACEMENT_ARTICLES);
 const getArticle = (slug) => ARTICLES.find(article => article.slug === slug);
-module.exports = { ARTICLES, NEW_ARTICLES, getArticle };
+module.exports = { ARTICLES, NEW_ARTICLES, REPLACEMENT_ARTICLES, getArticle };

@@ -7,9 +7,9 @@ const words = article => article.sections.flatMap(section => [...section.paragra
 
 test('industry collection adds exactly fifty complete posts while retaining the eight original guides', () => {
   assert.equal(NEW_ARTICLES.length, 50);
-  assert.equal(ARTICLES.length, 58);
-  assert.equal(new Set(ARTICLES.map(a => a.slug)).size, 58);
-  assert.equal(new Set(ARTICLES.map(a => a.title)).size, 58);
+  assert.equal(ARTICLES.length, 65);
+  assert.equal(new Set(ARTICLES.map(a => a.slug)).size, 65);
+  assert.equal(new Set(ARTICLES.map(a => a.title)).size, 65);
   const coverage = { creators: 0, affiliates: 0, hiring: 0 };
   for (const article of NEW_ARTICLES) {
     assert.equal(article.collection, 'industry-50');
@@ -59,5 +59,25 @@ test('every article has valid related reading and no copied body paragraphs acro
       assert.ok(!seen.has(normalized), article.slug + ' repeats a full paragraph from ' + seen.get(normalized));
       seen.set(normalized, article.slug);
     }
+  }
+});
+
+
+test('replacement batch adds distinct, substantial topics without changing the original fifty-post collection', () => {
+  const { REPLACEMENT_ARTICLES } = require('../server/content/articles');
+  assert.equal(REPLACEMENT_ARTICLES.length, 7);
+  const all = new Set(ARTICLES.map(article => article.slug));
+  assert.equal(all.size, ARTICLES.length);
+  for (const article of REPLACEMENT_ARTICLES) {
+    assert.equal(article.collection, 'editorial-replacements');
+    assert.ok(Object.hasOwn({ creators: 1, affiliates: 1, hiring: 1 }, article.audience));
+    assert.ok(article.sections.length >= 5, article.slug);
+    const count = words(article).length;
+    assert.ok(count >= 600, article.slug + ': ' + count);
+    assert.equal(article.minutes, Math.ceil(count / 220), article.slug + ' reading time');
+    assert.ok(article.related.length >= 2);
+    for (const slug of article.related) assert.ok(getArticle(slug), article.slug + ' related ' + slug);
+    assert.equal(article.published, '2026-12-10');
+    assert.equal(article.updated, '2026-12-10');
   }
 });

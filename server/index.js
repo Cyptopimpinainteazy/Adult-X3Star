@@ -24,9 +24,9 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
   res.setHeader('Content-Security-Policy', [
-    "default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "default-src 'self'", "script-src 'self' 'unsafe-inline' https://poweredby.jads.co https://i.jads.co https://js.juicyads.com https://adserver.juicyads.com", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:", "img-src 'self' data: blob: https:", "media-src 'self' data: blob:",
-    "connect-src 'self' ws: wss: data:", "frame-src https://chaturbate.com https://*.chaturbate.com https://bongacams.com https://*.bongacams.com https://bngprm.com https://*.bngprm.com https://bngpt.com https://*.bngpt.com", "frame-ancestors 'self'", "base-uri 'self'", "form-action 'self'"
+    "connect-src 'self' ws: wss: data:", "frame-src https://chaturbate.com https://*.chaturbate.com https://bongacams.com https://*.bongacams.com https://bngprm.com https://*.bngprm.com https://bngpt.com https://*.bngpt.com https://poweredby.jads.co https://adserver.juicyads.com", "frame-ancestors 'self'", "base-uri 'self'", "form-action 'self'"
   ].join('; '));
   if (cfg.COOKIE_SECURE) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
   next();
@@ -140,7 +140,9 @@ function indexHtml() {
   return indexTpl;
 }
 function bootPayload(req) {
-  const rows = all("SELECT * FROM creators WHERE status = 'approved' ORDER BY featured DESC, base_viewers DESC").map(c => S.publicCreator(c));
+  const creatorRows = all("SELECT * FROM creators WHERE status = 'approved' ORDER BY featured DESC, base_viewers DESC");
+  const previewMedia = require('./talent-media').forRows(creatorRows);
+  const rows = creatorRows.map(c => ({ ...S.publicCreator(c), previewUrl: previewMedia.get(c.id)?.previewUrl || null }));
   return { api: true, creators: rows.filter(c => c.live), offline: rows.filter(c => !c.live), me: req.user ? S.publicUser(req.user) : null, economy: S.econConfig(), partners: S.partnerPlacements(), liveSites: S.liveSites(), payments: cfg.PAYMENTS_MODE, demoTraffic: cfg.DEMO_TRAFFIC };
 }
 const sendIndex = (req, res) => {

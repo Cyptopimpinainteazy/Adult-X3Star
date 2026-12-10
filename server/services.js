@@ -78,7 +78,7 @@ function publicCreator(c, opts = {}) {
   const out = {
     id: c.id, name: c.name, ticker: c.ticker, niche: c.niche, tags: J(c.tags, []), bio: c.bio,
     sites: J(c.sites, ['X3']), hues: J(c.hues, ['#ff2d87', '#7a2cff']), vhue: c.vhue, price: c.price,
-    live: !!c.live, featured: !!c.featured, viewers: viewersFor(c), kyc: c.kyc,
+    live: !!c.live, demo: !!c.demo, featured: !!c.featured, viewers: viewersFor(c), kyc: c.kyc,
     joined: Math.max(1, Math.round((Date.now() - c.created_at) / (30 * 86400000))),
     avatar: uploadUrl(avatar), cover: uploadUrl(cover), video: uploadUrl(video),
     tipMenu: J(c.tip_menu, []), goal: J(c.goal, {}), schedule: J(c.schedule, []), back: c.back_at || '',

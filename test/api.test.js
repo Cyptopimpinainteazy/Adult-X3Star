@@ -34,6 +34,53 @@ function png() {
 test.before(async () => { server = await start(0, '127.0.0.1'); base = `http://127.0.0.1:${server.address().port}`; });
 test.after(async () => { await new Promise(r => server.close(r)); require('../server/db').db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+test('JuicyAds site verification is present in the initial homepage head', async () => {
+  const res = await fetch(base + '/');
+  const html = await res.text();
+  const head = html.match(/<head>([\s\S]*?)<\/head>/i)?.[1] || '';
+  assert.match(head, /<meta name="juicyads-site-verification" content="24918d333f6530707d5358451b376bdd">/);
+});
+
+test('JuicyAds ad zone is embedded and permitted by CSP with an accurate privacy disclosure', async () => {
+  const res = await fetch(base + '/');
+  const html = await res.text();
+  assert.match(html, /<ins id="1138287" data-width="308" data-height="286"><\/ins>/);
+  assert.ok(html.indexOf('id=\"sec-niches\"') < html.indexOf('id=\"1138287\"'));
+  assert.ok(html.indexOf('id=\"1138287\"') < html.indexOf('id=\"sec-niche-deep\"'));
+  assert.match(html, /https:\/\/poweredby\.jads\.co\/js\/jads\.js/);
+  assert.match(html, /adsbyjuicy = window\.adsbyjuicy \|\| \[\]\)\.push\(\{['"]adzone['"]:1138287\}\)/);
+  const csp = res.headers.get('content-security-policy') || '';
+  assert.match(csp, /script-src[^;]*https:\/\/poweredby\.jads\.co/);
+  assert.match(csp, /script-src[^;]*https:\/\/i\.jads\.co/);
+  assert.match(csp, /frame-src[^;]*https:\/\/poweredby\.jads\.co/);
+  assert.match(html, /data-id="juicyads-native-ads" data-ad-zone="1138289" data-targets="a\[data-juicyads-interstitial\]" src="https:\/\/js\.juicyads\.com\/juicyads\.native-ads\.min\.js"/);
+  assert.match(csp, /script-src[^;]*https:\/\/js\.juicyads\.com/);
+  assert.match(csp, /frame-src[^;]*https:\/\/adserver\.juicyads\.com/);
+  assert.match(html, /juicy_adzone = '1138291'/);
+  assert.match(html, /https:\/\/poweredby\.jads\.co\/js\/jfc\.js/);
+  assert.match(csp, /script-src[^;]*https:\/\/adserver\.juicyads\.com/);
+  assert.match(html, /<ins id=\"1138294\" data-width=\"908\" data-height=\"258\"><\/ins>/);
+  assert.match(html, /adsbyjuicy = window\.adsbyjuicy \|\| \[\]\)\.push\(\{['\"]adzone['\"]:1138294\}\)/);
+  assert.match(html, /ad--juicyads-billboard/);
+  assert.match(html, /third-party advertising content, including JuicyAds/);
+  assert.doesNotMatch(html, /No third-party advertising pixels are loaded/);
+});
+
+test('creator cards expose the photo-and-coin-chart front with an isolated preview back', async () => {
+  const res = await fetch(base + '/');
+  const html = await res.text();
+  assert.match(html, /class=\"pmedia-flip\"/);
+  assert.match(html, /class=\"pmedia-front\"/);
+  assert.match(html, /class=\"coin-overlay\"/);
+  assert.match(html, /class=\"pmedia-back\"/);
+  assert.match(html, /data-preview-toggle hidden/);
+  assert.match(html, /data-clip-toggle/);
+  assert.match(html, /data-preview-stage/);
+  assert.match(html, /data-preview-url/);
+  assert.match(html, /assets\/talent-previews\.js/);
+  assert.match(html, /prefers-reduced-motion/);
+});
+
 test('health and public creators', async () => {
   assert.equal((await call('anon', 'GET', '/api/health')).data.ok, true);
   const c = await call('anon', 'GET', '/api/creators');
@@ -195,6 +242,15 @@ test('affiliates: registry, status gating, links, reported stats, CSV import, ra
   const reg = await call('ad', 'GET', '/api/admin/affiliates');
   const ids = reg.data.partners.map(p => p.id);
   assert.ok(['CB', 'BC', 'SM', 'SD'].every(id => ids.includes(id)));
+  assert.ok(ids.includes('SP'), 'SinParty is registered as a built-in affiliate');
+  const sinparty = reg.data.partners.find(p => p.id === 'SP');
+  assert.equal(sinparty.status, 'active');
+  assert.equal(sinparty.links.length, 1, 'the supplied SinParty tracking link is available as a managed placement');
+  assert.equal(sinparty.links[0].slot, 'ad:970x250');
+  assert.equal(sinparty.links[0].url, 'https://sinparty.com/tube?linkId=lp_336046&sourceId=josh-jacobsen');
+  const sinPartyRedirect = await call('anon', 'GET', `/go/a/${sinparty.links[0].id}?s=x3star_billboard`);
+  assert.equal(sinPartyRedirect.status, 302);
+  assert.equal(sinPartyRedirect.headers.get('location'), 'https://sinparty.com/tube?linkId=lp_336046&sourceId=josh-jacobsen');
   assert.equal(reg.data.partners.find(p => p.id === 'SM').status, 'pending');
   // add a shop partner with a footer link; pending → hidden
   const add = await call('ad', 'POST', '/api/admin/affiliates', { id: 'dolls', name: 'Doll Shop', kind: 'shop', status: 'pending', payout: 'commission', revshare_pct: 15, dashboard_url: 'https://partner.example/dash' });
