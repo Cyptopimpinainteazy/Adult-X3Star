@@ -12,7 +12,9 @@ JSON over HTTPS. Sessions use an `httpOnly` cookie (`x3s_sid`). State-changing r
 | GET | `/api/clips` | Approved gallery videos for the Clips feed |
 | GET | `/api/leaderboard/gifters?days=7` | Top gifters |
 | GET | `/api/families` · `/api/families/:id` | Family leaderboard (week points), roster |
-| GET | `/api/pk` · `/api/war` | Current PK battle, family war window |
+| GET | `/api/pk` · `/api/war` | Current PK battle (with `final` {sec, multiplier}, each side's win `streak`, and the last round's MVP `reward`), family war window |
+| GET | `/api/rankings/hourly` | `{ hourly: { key, startsAt, endsAt, top: [{rank, id, name, diamonds}], last: [top 3 of the previous hour] } }` — real gifts only |
+| GET | `/api/fanclub/:creatorId` | `{ club: { creatorId, name, tag, members, joinCost, top: [{name, intimacy, level}] }, me }` — `me` is your fan status when signed in |
 | POST | `/api/apply` | Creator/agent application `{ email, stage, niche, hours, sites[], note, adult:true, agentCode?, state?, landingPath?, campaign? }`; returns `201 {ok:true}` after storage |
 | GET | `/go/:site/:creator?c=&s=` | Logs a click on a creator's "Also live on" link and redirects (302). Chaturbate uses the partner config; other sites use their URL template |
 | GET | `/go/a/:id?c=&s=` | Logs a click on an Affiliates-registry link and redirects (302) — active partners only |
@@ -39,9 +41,12 @@ Partner application links use existing `/go/p/apply_broadcaster` or available Ad
 | POST | Body | Result |
 |---|---|---|
 | `/daily` | — | Day reward, streak, level-ups, free box on day 7 |
-| `/watch` | `{ seconds }` | Heartbeat (≤ 75 s counted) |
+| `/watch` | `{ seconds, room? }` | Heartbeat (≤ 75 s counted); `room` = the creator on screen, whose fan club earns the minutes |
 | `/watch/claim` | `{ i }` | Opens chest i |
-| `/gift` | `{ creatorId, giftId, qty }` | Deducts diamonds, credits beans, broadcasts over WS, adds PK points and family points |
+| `/gift` | `{ creatorId, giftId, qty }` | Deducts diamonds, credits beans, broadcasts over WS, adds PK points (`pkPoints`, `pkMultiplier` ×2 in the final rush), family points, fan intimacy and mission progress |
+| `/missions/claim` · `/missions/chest` | `{ id }` · `{ i }` | Claim a finished daily mission (adds Heat) · open Heat chest i |
+| `/fanclub/join` | `{ creatorId }` | Pays `fanClub.joinCost` 💎 to her as beans (booked as gift `fanclub`), broadcasts `fanjoin` |
+| `/fanclub/checkin` · `/fanclub/leave` | `{ creatorId }` | Daily fan check-in (once per club per day) · leave the club (intimacy is lost) |
 | `/store/buy` · `/equip` | `{ itemId }` · `{ slot, itemId\|null }` | Cosmetics |
 | `/vip` · `/vip/rebate` | `{ tier }` | VIP purchase/renewal, daily rebate |
 | `/gacha` | `{ boxId, count: 1\|10 }` | Results with rarity, pity state |
@@ -135,9 +140,9 @@ Studio requests support Admin `?as=<creatorId>`; creator accounts always resolve
 `GET /overview` · `GET /applications?status=` · `POST /applications/:id { status }` (approval returns `tempPassword` for new accounts) · `GET /users?q=&role=` · `POST /users/:id { role?, banned?, grantDiamonds?, grantItem?, reason? }` · `GET /creators` · `POST /creators/:id { status?, kyc?, featured?, live?, baseViewers? }` · `GET /uploads?status=` · `POST /uploads/:id { status, reason? } | { delete:true }` · `GET /payouts?status=` · `POST /payouts/:id { status, note? }` · `GET /reports` · `POST /reports/:id` · `GET /traffic?days=` · `GET|PUT /config { overrides }` · `GET /ledger` · `GET /audit`
 
 ## WebSocket `/ws`
-Server → client: `hello`, `chat`, `gift`, `enter`, `pk`, `error`. Client → server: `{ type:'join', room }`, `{ type:'chat', room, text }` (signed in, rate-limited, earns chat XP), `{ type:'ping' }`.
+Server → client: `hello` (with `pk` and `hourly`), `chat`, `gift`, `enter`, `fanjoin`, `pk`, `hourly` (the ranking, at most every 1.5 s after a gift and at each new hour), `reward` (to the winner's own sockets: `{ kind:'pk', pk, creator, xp, badge, mvp, econ }`), `error`. Client → server: `{ type:'join', room }`, `{ type:'chat', room, text }` (signed in, rate-limited, earns chat XP, mission progress and fan intimacy), `{ type:'ping' }`.
 
-Gift message: `{ type:'gift', id, site:'X3', room, user, giftId, qty, diamonds, fx, level, vip, cosmetics }`.
+Gift message: `{ type:'gift', id, site:'X3', room, user, giftId, qty, diamonds, fx, level, vip, cosmetics, fan }`. `chat`, `gift`, `enter` and `fanjoin` carry `fan: { tag, level, lit }` when the sender is in that room's fan club.
 
 To merge external sites (Chaturbate, Stripchat, …) into the same stream, run a relay that turns each site's event feed into `chat` / `tip` messages (`{ type:'tip', site:'CB', room, user, amount, text }`) and broadcasts them through `server/ws.js` → `broadcast()`.
 
