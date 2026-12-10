@@ -26,7 +26,7 @@ r.get('/creators/:id', (req, res) => {
 });
 r.get('/leaderboard/gifters', (req, res) => {
   const days = Math.min(30, Math.max(1, Number(req.query.days) || 7));
-  res.json({ rows: all(`SELECT u.name, SUM(g.diamonds) AS diamonds, COUNT(*) AS gifts FROM gifts g JOIN users u ON u.id = g.from_user WHERE g.created_at > ? GROUP BY g.from_user ORDER BY diamonds DESC LIMIT 50`, Date.now() - days * 86400000) });
+  res.json({ rows: all(`SELECT u.name, SUM(g.diamonds) AS diamonds, COUNT(*) AS gifts FROM gifts g JOIN users u ON u.id = g.from_user WHERE u.banned = 0 AND g.created_at > ? GROUP BY g.from_user ORDER BY diamonds DESC LIMIT 50`, Date.now() - days * 86400000) });
 });
 
 r.get('/stories', (_req, res) => {

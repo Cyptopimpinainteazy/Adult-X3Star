@@ -35,6 +35,9 @@ app.use('/api/admin/partner-videos/import', express.json({ limit: '5mb' }));
 app.use(/^\/api\/admin\/affiliates\/[A-Za-z0-9]+\/stats\/import$/, express.json({ limit: '2mb' }));
 app.use(express.json({ limit: '256kb' }));
 app.use(A.attachUser);
+/* page-view counter: logs each page served (shown in Admin → Page views) */
+const PV = require('./pageviews');
+app.use(PV.middleware);
 
 /* CSRF guard: state-changing API calls must be same-origin JSON or multipart from our pages */
 app.use('/api', (req, res, next) => {
@@ -225,7 +228,7 @@ app.use(express.static(cfg.PUBLIC_DIR, { index: false, extensions: ['html'], max
 
 /* errors */
 app.use((err, req, res, _next) => {
-  const econCodes = { insufficient: 402, vip_required: 403, not_owned: 403, not_found: 404, already_claimed: 409, owned: 409, not_ready: 409, cap_reached: 400, downgrade: 409, not_for_sale: 400, no_vip: 403, bad_input: 400, below_min: 400 };
+  const econCodes = { insufficient: 402, vip_required: 403, not_owned: 403, not_found: 404, already_claimed: 409, owned: 409, not_ready: 409, cap_reached: 400, downgrade: 409, not_for_sale: 400, no_vip: 403, bad_input: 400, below_min: 400, not_member: 403 };
   const status = err.status || (err.name === 'EconError' ? econCodes[err.code] || 400 : err.type === 'entity.parse.failed' ? 400 : 500);
   if (status >= 500) console.error(err);
   const body = { error: { code: err.code || (status === 400 ? 'bad_request' : 'server_error'), message: status >= 500 ? 'Something went wrong' : err.message } };
@@ -240,6 +243,7 @@ function start(port = cfg.PORT, host = cfg.HOST) {
   if (feed) console.log(`Imported partner videos: ${feed.added} added, ${feed.skipped} skipped`);
   const server = http.createServer(app);
   hub.init(server);
+  PV.startPruning(server);
   return new Promise((resolve) => server.listen(port, host, () => {
     const addr = server.address();
     console.log(`x3STAR listening on http://${addr.address === '0.0.0.0' ? 'localhost' : addr.address}:${addr.port}  (payments: ${cfg.PAYMENTS_MODE}, demo traffic: ${cfg.DEMO_TRAFFIC ? 'on' : 'off'})`);

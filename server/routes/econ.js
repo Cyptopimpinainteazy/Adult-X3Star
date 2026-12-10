@@ -1,5 +1,6 @@
 'use strict';
-/* Fan economy routes: check-in, watch chests, gifts, cosmetics, VIP, boxes, purchases, events, limits. */
+/* Fan economy routes: check-in, watch chests, gifts, cosmetics, VIP, boxes, purchases, events, limits,
+   daily missions + Heat chests, fan clubs. */
 const express = require('express');
 const crypto = require('node:crypto');
 const { get, run, tx } = require('../db');
@@ -13,10 +14,20 @@ const r = express.Router();
 r.use(A.requireUser);
 
 const send = (res, out) => res.json({ result: out.result, econ: out.summary });
+function approvedCreator(id) {
+  const c = get("SELECT * FROM creators WHERE id = ? AND status = 'approved'", id);
+  if (!c) throw new HttpError(404, 'not_found', 'Creator not found');
+  return c;
+}
+/** The room a watch heartbeat names, kept only when it is an approved creator (her fan club earns the minutes). */
+const roomOrNull = (v) => (typeof v === 'string' && v.length <= 40 && get("SELECT 1 FROM creators WHERE id = ? AND status = 'approved'", v) ? v : null);
 
 r.get('/', (req, res) => res.json({ econ: S.summaryFor(req.user) }));
 r.post('/daily', (req, res) => send(res, S.withEcon(req.user.id, 'daily', (s, c, now) => S.E.claimDaily(s, c, now, S.rng))));
-r.post('/watch', A.rateLimit('watch', 6, 60000), (req, res) => send(res, S.withEcon(req.user.id, 'watch', (s, c, now) => S.E.tickWatch(s, c, now, intIn(req.body.seconds, 'seconds', 0, 3600)))));
+r.post('/watch', A.rateLimit('watch', 6, 60000), (req, res) => {
+  const room = roomOrNull(req.body.room);
+  send(res, S.withEcon(req.user.id, 'watch', (s, c, now) => S.E.tickWatch(s, c, now, intIn(req.body.seconds, 'seconds', 0, 3600), room)));
+});
 r.post('/watch/claim', (req, res) => send(res, S.withEcon(req.user.id, 'watch_chest', (s, c, now) => S.E.claimWatchChest(s, c, now, intIn(req.body.i, 'i', 0, 99)))));
 r.post('/store/buy', (req, res) => send(res, S.withEcon(req.user.id, 'store_buy', (s, c, now) => S.E.buyItem(s, c, now, str(req.body.itemId, 'itemId', 1, 40)))));
 r.post('/equip', (req, res) => send(res, S.withEcon(req.user.id, 'equip', (s, c, now) => S.E.equip(s, c, now, str(req.body.slot, 'slot', 1, 20), req.body.itemId || null))));
@@ -26,31 +37,75 @@ r.post('/gacha', A.rateLimit('gacha', 60, 60000), (req, res) => send(res, S.with
 r.post('/event/claim', (req, res) => send(res, S.withEcon(req.user.id, 'event', (s, c, now) => S.E.claimEvent(s, c, now))));
 r.post('/limits', (req, res) => send(res, S.withEcon(req.user.id, 'limits', (s, c, now) => S.E.setDailyCap(s, c, now, intIn(req.body.dailyCapUsd, 'dailyCapUsd', 0, 100000)))));
 
+/* ---------- daily missions + Heat chests ---------- */
+r.post('/missions/claim', (req, res) => send(res, S.withEcon(req.user.id, 'mission', (s, c, now) => S.E.claimMission(s, c, now, str(req.body.id, 'id', 1, 40)))));
+r.post('/missions/chest', (req, res) => send(res, S.withEcon(req.user.id, 'heat_chest', (s, c, now) => S.E.claimHeatChest(s, c, now, intIn(req.body.i, 'i', 0, 99), S.rng))));
+
 /* ---------- gifts ---------- */
+/** Book diamonds a fan spent on a creator: the gifts row, her beans (+ host-tier bonus), family points, agency commission. */
+function bookGift({ user, creator, giftId, qty, cost, beans, famPoints }) {
+  const c = S.econConfig(), now = Date.now();
+  const bonus = S.E.hostBonusBeans(beans, S.beans30d(creator.id), c);
+  const info = run('INSERT INTO gifts (from_user, creator_id, gift_id, qty, diamonds, beans, bonus_beans, family_id, family_points, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    user.id, creator.id, giftId, qty, cost, beans, bonus, user.family_id || null, famPoints, now);
+  run('UPDATE creators SET beans = beans + ?, beans_total = beans_total + ? WHERE id = ?', beans + bonus, beans + bonus, creator.id);
+  if (famPoints) run('UPDATE families SET xp = xp + ? WHERE id = ?', famPoints, user.family_id);
+  const owner = creator.user_id ? get('SELECT agent_id FROM users WHERE id = ?', creator.user_id) : null;
+  if (owner && owner.agent_id) run('INSERT INTO agent_earnings (agent_id, creator_id, beans, gift_row, created_at) VALUES (?,?,?,?,?)', owner.agent_id, creator.id, S.E.agencyCommission(beans, c), Number(info.lastInsertRowid), now);
+  return bonus;
+}
 r.post('/gift', A.rateLimit('gift', 240, 60000), (req, res) => {
   const creatorId = str(req.body.creatorId, 'creatorId', 1, 40), giftId = str(req.body.giftId, 'giftId', 1, 40), qty = intIn(req.body.qty ?? 1, 'qty', 1, 9999);
-  const creator = get("SELECT * FROM creators WHERE id = ? AND status = 'approved'", creatorId);
-  if (!creator) throw new HttpError(404, 'not_found', 'Creator not found');
+  const creator = approvedCreator(creatorId);
   if (creator.user_id === req.user.id) throw new HttpError(400, 'self_gift', 'You can\'t gift yourself');
-  const war = S.E.warStatus(S.econConfig(), Date.now());
+  const war = S.E.warStatus(S.econConfig(), Date.now()), inPk = !!hub.pkSide(creatorId);
   const out = tx(() => {
-    const o = S.withEcon(req.user.id, 'gift', (s, c, now) => S.E.sendGift(s, c, now, giftId, qty));
-    const g = o.result, c = S.econConfig(), now = Date.now();
-    const bonus = S.E.hostBonusBeans(g.beans, S.beans30d(creatorId), c);
-    const famPoints = req.user.family_id ? Math.round(g.cost * war.multiplier) : 0;
-    const info = run('INSERT INTO gifts (from_user, creator_id, gift_id, qty, diamonds, beans, bonus_beans, family_id, family_points, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      req.user.id, creatorId, giftId, qty, g.cost, g.beans, bonus, req.user.family_id || null, famPoints, now);
-    run('UPDATE creators SET beans = beans + ?, beans_total = beans_total + ? WHERE id = ?', g.beans + bonus, g.beans + bonus, creatorId);
-    if (famPoints) run('UPDATE families SET xp = xp + ? WHERE id = ?', famPoints, req.user.family_id);
-    const owner = creator.user_id ? get('SELECT agent_id FROM users WHERE id = ?', creator.user_id) : null;
-    if (owner && owner.agent_id) run('INSERT INTO agent_earnings (agent_id, creator_id, beans, gift_row, created_at) VALUES (?,?,?,?,?)', owner.agent_id, creatorId, S.E.agencyCommission(g.beans, c), Number(info.lastInsertRowid), now);
+    const o = S.withEcon(req.user.id, 'gift', (s, c, now) => {
+      const g = S.E.sendGift(s, c, now, giftId, qty, creatorId);
+      if (inPk) S.E.progressMission(s, c, now, 'pk_gift', 1);
+      return g;
+    });
+    const famPoints = req.user.family_id ? Math.round(o.result.cost * war.multiplier) : 0;
+    const bonus = bookGift({ user: req.user, creator, giftId, qty, cost: o.result.cost, beans: o.result.beans, famPoints });
     return { ...o, bonus, famPoints };
   });
-  const g = out.result, ident = S.chatIdentity(get('SELECT * FROM users WHERE id = ?', req.user.id));
+  const g = out.result, ident = S.chatIdentity(get('SELECT * FROM users WHERE id = ?', req.user.id), creatorId);
   const msgId = crypto.randomBytes(6).toString('hex');
-  hub.broadcast({ type: 'gift', id: msgId, site: 'X3', room: creatorId, user: req.user.name, giftId, qty, diamonds: g.cost, fx: g.fx, level: ident.level, vip: ident.vip, cosmetics: ident.cosmetics, ts: Date.now() });
-  const side = hub.pkGift(creatorId, g.cost, req.user.name);
-  res.json({ result: { ...g, gift: { id: g.gift.id, name: g.gift.name, icon: g.gift.icon, price: g.gift.price }, msgId, pkSide: side, familyPoints: out.famPoints, war: war.active }, econ: out.summary });
+  hub.broadcast({ type: 'gift', id: msgId, site: 'X3', room: creatorId, user: req.user.name, giftId, qty, diamonds: g.cost, fx: g.fx, level: ident.level, vip: ident.vip, cosmetics: ident.cosmetics, fan: ident.fan, ts: Date.now() });
+  const pk = hub.pkGift(creatorId, g.cost, req.user.name, req.user.id);
+  hub.hourlyTouch();
+  res.json({ result: { ...g, gift: { id: g.gift.id, name: g.gift.name, icon: g.gift.icon, price: g.gift.price }, msgId, pkSide: pk ? pk.side : null, pkPoints: pk ? pk.points : 0, pkMultiplier: pk ? pk.mult : 1, familyPoints: out.famPoints, war: war.active }, econ: out.summary });
+});
+
+/* ---------- fan clubs ---------- */
+/* Joining is paid to the creator like a gift (gifts row 'fanclub', beans, PK points, hourly ranking). */
+r.post('/fanclub/join', A.rateLimit('fanclub', 30, 60000), (req, res) => {
+  const creator = approvedCreator(str(req.body.creatorId, 'creatorId', 1, 40));
+  if (creator.user_id === req.user.id) throw new HttpError(400, 'self_join', 'You can\'t join your own fan club');
+  const war = S.E.warStatus(S.econConfig(), Date.now()), inPk = !!hub.pkSide(creator.id);
+  const out = tx(() => {
+    const o = S.withEcon(req.user.id, 'fan_join', (s, c, now) => {
+      const j = S.E.joinFanClub(s, c, now, creator.id);
+      if (inPk) S.E.progressMission(s, c, now, 'pk_gift', 1);
+      return j;
+    });
+    const famPoints = req.user.family_id ? Math.round(o.result.cost * war.multiplier) : 0;
+    bookGift({ user: req.user, creator, giftId: 'fanclub', qty: 1, cost: o.result.cost, beans: o.result.beans, famPoints });
+    return o;
+  });
+  const ident = S.chatIdentity(get('SELECT * FROM users WHERE id = ?', req.user.id), creator.id);
+  hub.broadcast({ type: 'fanjoin', id: crypto.randomBytes(6).toString('hex'), site: 'X3', room: creator.id, user: req.user.name, level: ident.level, vip: ident.vip, fan: ident.fan, ts: Date.now() });
+  hub.pkGift(creator.id, out.result.cost, req.user.name, req.user.id);
+  hub.hourlyTouch();
+  send(res, out);
+});
+r.post('/fanclub/checkin', A.rateLimit('fanclub', 30, 60000), (req, res) => {
+  const creator = approvedCreator(str(req.body.creatorId, 'creatorId', 1, 40));
+  send(res, S.withEcon(req.user.id, 'fan_checkin', (s, c, now) => S.E.fanCheckin(s, c, now, creator.id)));
+});
+r.post('/fanclub/leave', (req, res) => {
+  const creatorId = str(req.body.creatorId, 'creatorId', 1, 40);
+  send(res, S.withEcon(req.user.id, 'fan_leave', (s, c, now) => S.E.leaveFanClub(s, c, now, creatorId)));
 });
 
 /* ---------- diamond purchases ---------- */

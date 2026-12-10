@@ -8,7 +8,9 @@ All rules live in one file, [`shared/economy.js`](../shared/economy.js). The ser
 |---|---|---|---|
 | 💎 Diamonds | Fans (and creators' fan wallets) | Purchase packs, daily check-in, watch-time chests, level-ups, weekly event, mystery-box drops, VIP daily rebate, creator bean conversion, admin grants | Gifts, VIP, mystery boxes, cosmetics, creating a family |
 | Beans | Creators, agents | 1 bean per diamond gifted (`beansPerDiamond`), plus the host-tier bonus | Cash out at `beanUsd` (default $0.008, i.e. 125 beans = $1), or convert to diamonds |
-| XP | Fans | Watching (`perWatchMinute`), gifting (1 XP per diamond), chatting (daily cap), check-ins | Levels 1–99; each level pays `diamondsPerLevel × level`; milestones unlock cosmetics |
+| XP | Fans | Watching (`perWatchMinute`), gifting (1 XP per diamond), chatting (daily cap), check-ins, missions, Heat chests, PK wins | Levels 1–99; each level pays `diamondsPerLevel × level`; milestones unlock cosmetics |
+| 🔥 Heat | Fans (daily) | Claiming daily missions | Opens the Heat chest ladder; resets daily |
+| Intimacy | Fans, per fan club | Gifts to that creator, fan check-in, watching and chatting in her room | Fan level 1–20 and the club ranking |
 | Site tokens / $X3STAR | Unchanged from the original build | Tips via connected sites; creator-coin exchange | Tips and coin trading |
 
 ## Retention loops
@@ -17,8 +19,11 @@ All rules live in one file, [`shared/economy.js`](../shared/economy.js). The ser
 - **Watch-time chests:** 7 chests unlock after 1, 3, 5, 10, 20, 40 and 60 minutes of active viewing per day. Time only counts while the tab is visible and the user has interacted in the last 2 minutes. The server accepts at most 75 seconds per heartbeat and caps the day at 240 minutes.
 - **Levels:** XP for level L is `round(base × L^exp)` with base 60 and exp 1.45. Level-ups trigger a full-screen animation and pay out immediately.
 - **Weekly event:** "Neon Week". Gift 520 💎 in a Monday–Sunday week to earn 100 💎 and a badge.
+- **Daily missions + Heat:** seven daily missions (check in, watch 10 minutes, send a gift, gift 99 💎, send 5 chat messages, gift during a live PK, check in at a fan club). Progress comes only from actions the rules engine itself performs, never from the browser. Each claimed mission adds Heat (100 in total) and a little XP or diamonds; Heat opens a 5-chest ladder at 20/40/60/80/100 (5 → 30 💎, VIP bonus applies), and the 100-Heat chest adds a free Velvet Box. Everything resets at the daily reset. A `box` mission type (paid box opens) exists but is **not** in the defaults: a daily reward for opening paid loot boxes is left to the operator.
+- **Fan clubs:** every creator has one. Joining costs 99 💎, paid to her as beans exactly like a gift (it also counts for gift missions, the weekly event, family war points, the PK and the hourly ranking). Members earn **intimacy** in her club: 1 per diamond gifted to her (uncapped), plus a daily fan check-in (+10), watching her room (+2/min) and chatting in it (+1), which share a cap of 120 a day. Intimacy sets the fan level (1–20, `levelBase × L^levelExp`), shown as a chip with her ticker next to the fan's name in her room; the chip glows on days the fan was active. Her profile ranks club members by intimacy.
+- **Hourly ranking:** creators race on diamonds gifted in the current clock hour (real gifts only: demo traffic never counts). The live stage shows her rank and the diamonds to the next spot, and last hour's top 3 are kept.
 - **Combos:** sending the same gift again within 3.2 s builds a ×N combo with escalating effects.
-- **PK battles:** two live creators go head to head for 3 minutes, scored by gifts, with MVPs, a WIN stamp and a 20-second cooldown. Rounds run on the server.
+- **PK battles:** two live creators go head to head for 3 minutes, scored by gifts, with MVPs, a WIN stamp and a 20-second cooldown. Rounds run on the server. In the **final rush** (the last 30 s) gifts score ×2. Winners carry a **win streak** (from saved results). Every signed-in backer of the winning side earns bonus XP (10% of their PK points), and the winning side's top backer (MVP) gets the **PK MVP** badge for 24 h.
 - **Families:** fan clans. Creating one costs 2,000 💎. Family gifts earn weekly war points, and gifts during war hours (20:00–22:00 local) count ×1.5.
 - **Guest queue:** fans queue to be picked by the creator, and VIPs jump the line. The UI is in place; the actual video call needs streaming infrastructure (see the roadmap).
 
@@ -40,6 +45,7 @@ A fan buys 980 + 120 bonus 💎 for $14.99, about $0.0136 per diamond. A creator
 
 - **Daily purchase cap per user:** $200 by default. Users can lower it instantly; raising it takes effect after a 24-hour cooldown.
 - **Odds disclosure** for every mystery box and **pity counters** shown to the user.
+- **No default mission needs a purchase or a paid box.** Check-ins, watching and chatting alone reach 45 Heat (two chests); the gift missions can be done with diamonds earned for free (check-ins, watch-time chests, level-ups).
 - **Purchase history** at `/api/me/history`, and a `TEST MODE` label whenever purchases aren't charged.
 
 Loot boxes bought with real money are restricted or banned in some jurisdictions (for example Belgium). Check local rules before turning on paid boxes in those regions. One option is to set box `cost` so boxes can only be bought with earned diamonds.

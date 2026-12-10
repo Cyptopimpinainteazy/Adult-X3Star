@@ -19,6 +19,7 @@ const bool = (v, d) => (v === undefined || v === '' ? d : /^(1|true|yes|on)$/i.t
 const num = (v, d) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? d : Number(v));
 
 const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || 'data');
+const production = process.env.NODE_ENV === 'production';
 const JOB_BILLING_MODE = process.env.JOB_BILLING_MODE || 'disabled';
 if (!['disabled', 'manual', 'test'].includes(JOB_BILLING_MODE)) throw new Error('JOB_BILLING_MODE must be disabled, manual or test');
 let SITE_URL = '';
@@ -27,10 +28,25 @@ if (process.env.SITE_URL) {
   if (!['https:', 'http:'].includes(site.protocol) || site.username || site.password || site.pathname !== '/' || site.search || site.hash) throw new Error('SITE_URL must be an http(s) origin without a path, credentials or query');
   SITE_URL = site.origin;
 }
+const wsOriginList = process.env.WS_ALLOWED_ORIGINS || '';
+if (wsOriginList.length > 2048) throw new Error('WS_ALLOWED_ORIGINS supports at most 8 origins and 2048 characters');
+let WS_ALLOWED_ORIGINS = [];
+if (wsOriginList.trim()) {
+  const entries = wsOriginList.split(',').map(value => value.trim());
+  if (entries.length > 8) throw new Error('WS_ALLOWED_ORIGINS supports at most 8 origins and 2048 characters');
+  WS_ALLOWED_ORIGINS = [...new Set(entries.map(value => {
+    try {
+      const origin = new URL(value);
+      if (!/^https?:\/\/[^/?#\\\s]+\/?$/i.test(value) || origin.username || origin.password || origin.hostname.includes('*') || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid origin');
+      return origin.origin;
+    } catch { throw new Error('WS_ALLOWED_ORIGINS must contain comma-separated plain HTTP(S) origins without wildcards, credentials, paths or queries'); }
+  }))];
+}
 
 module.exports = {
   ROOT,
   SITE_URL,
+  WS_ALLOWED_ORIGINS,
   JOB_BILLING_MODE,
   PUBLIC_DIR: path.join(ROOT, 'public'),
   SHARED_DIR: path.join(ROOT, 'shared'),
@@ -45,11 +61,12 @@ module.exports = {
   SESSION_DAYS: num(process.env.SESSION_DAYS, 30),
   ADMIN_EMAIL: process.env.ADMIN_EMAIL || '',
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || '',
-  SEED_DEMO: bool(process.env.SEED_DEMO, true),
+  SEED_DEMO: bool(process.env.SEED_DEMO, !production),
   DEMO_PASSWORD: process.env.DEMO_PASSWORD || '',
-  DEMO_TRAFFIC: bool(process.env.DEMO_TRAFFIC, true),
+  DEMO_TRAFFIC: bool(process.env.DEMO_TRAFFIC, !production),
   AUTO_APPROVE_UPLOADS: bool(process.env.AUTO_APPROVE_UPLOADS, false),
   MAX_UPLOAD_MB: num(process.env.MAX_UPLOAD_MB, 50),
-  PAYMENTS_MODE: (process.env.PAYMENTS_MODE || 'test').toLowerCase(),   // test | disabled
-  TRUST_PROXY: bool(process.env.TRUST_PROXY, false)
+  PAYMENTS_MODE: (process.env.PAYMENTS_MODE || (production ? 'disabled' : 'test')).toLowerCase(),   // test | disabled
+  TRUST_PROXY: bool(process.env.TRUST_PROXY, false),
+  PAGEVIEW_RETENTION_DAYS: (() => { const d = num(process.env.PAGEVIEW_RETENTION_DAYS, 400); return Number.isFinite(d) ? Math.max(30, Math.floor(d)) : 400; })()   // older page-view rows are pruned daily
 };

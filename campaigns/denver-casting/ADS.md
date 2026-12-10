@@ -1,6 +1,6 @@
 # Denver creator casting campaign
 
-Status: **draft copy; no ads published and no spend authorized by this file**. Budget and run dates are unselected. The public landing-page origin is unverified. Add the verified public origin to the relative links below before submitting a placement; do not advertise a localhost address.
+Status updated December 1, 2026: **the destination is public; these posts and ads remain drafts**. The owner selected both creator and employer intake, with **no paid spend**. Public HTTPS application delivery and private Admin readback were verified at `https://casting.x3star.net`. The intended `x3star.live` domain is awaiting nameserver publication. No external posts or paid ads were sent by this launch work.
 
 The destination is `/casting/colorado/denver`. It offers an online creator-interest inquiry for human review and separate partner application options. x3STAR is in development. This campaign does not announce a paid production, an audition appointment or confirmed work.
 
@@ -23,7 +23,7 @@ The destination is `/casting/colorado/denver`. It offers an online creator-inter
 **Destination:**
 
 ```text
-/casting/colorado/denver?utm_source=trafficjunky&utm_medium=display&utm_campaign=denver_creator_casting&utm_content=denver_intro
+https://casting.x3star.net/casting/colorado/denver?utm_source=trafficjunky&utm_medium=display&utm_campaign=denver_creator_casting&utm_content=denver_intro
 ```
 
 ## Paid-ad variation 2 — Compare application paths
@@ -37,7 +37,7 @@ The destination is `/casting/colorado/denver`. It offers an online creator-inter
 **Destination:**
 
 ```text
-/casting/colorado/denver?utm_source=trafficjunky&utm_medium=display&utm_campaign=denver_creator_casting&utm_content=denver_paths
+https://casting.x3star.net/casting/colorado/denver?utm_source=trafficjunky&utm_medium=display&utm_campaign=denver_creator_casting&utm_content=denver_paths
 ```
 
 ## Paid-ad variation 3 — A considered start
@@ -51,7 +51,7 @@ The destination is `/casting/colorado/denver`. It offers an online creator-inter
 **Destination:**
 
 ```text
-/casting/colorado/denver?utm_source=trafficjunky&utm_medium=display&utm_campaign=denver_creator_casting&utm_content=denver_conversation
+https://casting.x3star.net/casting/colorado/denver?utm_source=trafficjunky&utm_medium=display&utm_campaign=denver_creator_casting&utm_content=denver_conversation
 ```
 
 ## Owned-channel post 1 — Social introduction
@@ -67,7 +67,7 @@ x3STAR is in development. This is an interest inquiry, not a confirmed booking o
 Read the Denver information and choose the path that fits your plans:
 
 ```text
-/casting/colorado/denver?utm_source=owned_social&utm_medium=social&utm_campaign=denver_creator_casting&utm_content=denver_social_intro
+https://casting.x3star.net/casting/colorado/denver?utm_source=owned_social&utm_medium=social&utm_campaign=denver_creator_casting&utm_content=denver_social_intro
 ```
 
 ## Owned-channel post 2 — Website announcement
@@ -85,9 +85,25 @@ x3STAR is in development. An inquiry records your interest and does not arrange 
 **Destination:**
 
 ```text
-/casting/colorado/denver?utm_source=owned_site&utm_medium=referral&utm_campaign=denver_creator_casting&utm_content=denver_site_announcement
+https://casting.x3star.net/casting/colorado/denver?utm_source=owned_site&utm_medium=referral&utm_campaign=denver_creator_casting&utm_content=denver_site_announcement
 ```
 
 ## Reading the results
 
 Keep delivery reports, landing-page visits, confirmed inquiry receipts and partner exits separate. A visit or outbound click is not a verified creator, booking, partner registration or revenue. Compare the three `utm_content` variations only after the selected platform has approved and delivered the campaign.
+
+## Owned-channel post 3 — Denver employers
+
+Hiring for an adult-industry role in Denver, Colorado?
+
+Create your employer profile on x3STAR and prepare an opening for review. Describe the role, compensation, working arrangement and requirements clearly. Applicants can then assess an actual opportunity on its terms.
+
+Employer account and draft intake are open. Paid publication is not active yet; no payment is collected automatically. This is separate from the free creator-interest inquiry and does not confirm a hire.
+
+Start your employer profile:
+
+```text
+https://casting.x3star.net/employers
+```
+
+This is prepared copy, not a published post. Employer profiles and submitted drafts can be reviewed in Admin; no employer-attribution or sales conversion is claimed from a page visit.

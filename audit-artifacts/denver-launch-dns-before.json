@@ -1,0 +1,82 @@
+{
+  "domain": "x3star.live",
+  "nameservers": [
+    "ns1.vercel-dns.com",
+    "ns2.vercel-dns.com"
+  ],
+  "cloudflareZoneId": "061785be53b1fce289019f5ecc13f241",
+  "cloudflareRecords": [
+    {
+      "id": "1efff009f97826227eb58ea8c870fe39",
+      "type": "A",
+      "name": "www.x3star.live",
+      "content": "[redacted-origin-ip]",
+      "proxied": true,
+      "ttl": 1,
+      "comment": null
+    },
+    {
+      "id": "3e1de685d3ec082d56494a0e5e9035c0",
+      "type": "A",
+      "name": "*.x3star.live",
+      "content": "216.150.16.1",
+      "proxied": true,
+      "ttl": 1,
+      "comment": null
+    },
+    {
+      "id": "c61ee7c2e9baf7172b0699641dc79f61",
+      "type": "A",
+      "name": "*.x3star.live",
+      "content": "216.150.1.129",
+      "proxied": true,
+      "ttl": 1,
+      "comment": null
+    },
+    {
+      "id": "e969eca9a832683fd3c5cd09e3eea1c7",
+      "type": "A",
+      "name": "x3star.live",
+      "content": "[redacted-origin-ip]",
+      "proxied": true,
+      "ttl": 1,
+      "comment": null
+    },
+    {
+      "id": "57dabdc93be0d27e77a66eb0305091a9",
+      "type": "CAA",
+      "name": "x3star.live",
+      "content": "0 issue \"sectigo.com\"",
+      "proxied": false,
+      "ttl": 1,
+      "comment": null
+    },
+    {
+      "id": "885e1696f27ec99c609fa265b7a2c06f",
+      "type": "CAA",
+      "name": "x3star.live",
+      "content": "0 issue \"pki.goog\"",
+      "proxied": false,
+      "ttl": 1,
+      "comment": null
+    },
+    {
+      "id": "9b3dc2f41df4f72f10b08b7761ef4c05",
+      "type": "CAA",
+      "name": "x3star.live",
+      "content": "0 issue \"letsencrypt.org\"",
+      "proxied": false,
+      "ttl": 1,
+      "comment": null
+    },
+    {
+      "id": "dc7e4eda560b81b18494e7a7aeaed262",
+      "type": "CNAME",
+      "name": "_domainconnect.x3star.live",
+      "content": "_domainconnect.vercel-dns.com",
+      "proxied": true,
+      "ttl": 1,
+      "comment": null
+    }
+  ]
+}

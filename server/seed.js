@@ -8,7 +8,7 @@
  */
 const crypto = require('node:crypto');
 const cfg = require('./config');
-const { get, run, tx } = require('./db');
+const { all, get, run, tx } = require('./db');
 const A = require('./auth');
 const S = require('./services');
 
@@ -110,6 +110,10 @@ function seedDemo() {
       if (fam) run('UPDATE families SET xp = xp + ? WHERE id = ?', d, fam);
       const owner = get('SELECT u.agent_id FROM creators c JOIN users u ON u.id = c.user_id WHERE c.id = ?', cid);
       if (owner && owner.agent_id) run('INSERT INTO agent_earnings (agent_id, creator_id, beans, gift_row, created_at) VALUES (?,?,?,?,?)', owner.agent_id, cid, S.E.agencyCommission(d, econ), Number(info.lastInsertRowid), ts);
+    }
+    // fan clubs: a demo fan who gifted a creator 300+ 💎 is in her club, intimacy = those diamonds
+    for (const row of all('SELECT from_user, creator_id, SUM(diamonds) AS d, MIN(created_at) AS first FROM gifts GROUP BY from_user, creator_id HAVING d >= 300')) {
+      S.withEcon(row.from_user, 'seed_fan_club', (s) => { s.fans[row.creator_id] = { joined: row.first, intimacy: row.d, day: null, today: 0, checkin: null, lit: null }; return { creatorId: row.creator_id }; });
     }
     for (let d = 0; d < 14; d++) for (let k = 0; k < 2 + Math.floor(r() * 4); k++) {
       const pack = econ.diamondPacks[Math.floor(Math.pow(r(), 1.5) * econ.diamondPacks.length)], ts = now - d * DAY - Math.floor(r() * DAY);

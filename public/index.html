@@ -24,6 +24,7 @@
   --pink:#ff2d87; --pink-2:#ff5aa2; --mag:#c41dff; --violet:#7a2cff;
   --pink-a:rgba(255,45,135,.14); --pink-glow:0 0 0 1px rgba(255,45,135,.35),0 10px 40px -8px rgba(255,45,135,.55);
   --green:#2bff98; --green-a:rgba(43,255,152,.12); --red:#ff4d6a;
+  --gold:#ffc547; --ice:#8fd0ff;
   --r-sm:10px; --r:16px; --r-lg:24px;
   --serif:'Bodoni Moda',Didot,'Bodoni 72','Playfair Display',Georgia,serif;
   --sans:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
@@ -89,7 +90,7 @@ body::after{content:"";position:fixed;inset:0;z-index:200;pointer-events:none;op
 .logo span{font:700 19px/1 var(--sans);letter-spacing:.06em}
 .logo i{font-style:normal;color:var(--pink);font-size:13px;transform:translateY(-9px);margin-left:2px;text-shadow:0 0 12px var(--pink)}
 .nav-links{display:flex;gap:4px;margin:0;padding:0;list-style:none}
-.nav-links a.nav-rw{color:#8fd0ff}
+.nav-links a.nav-rw{color:var(--ice)}
 .nav-links a{position:relative;display:block;padding:9px 11px;border-radius:10px;font-size:13.5px;font-weight:500;color:var(--mute);transition:color .2s,background .2s}
 .nav-links a:hover{color:var(--text);background:var(--card-2)}
 .nav-links a.active{color:var(--text)}
@@ -298,7 +299,7 @@ select.sel option{background:var(--bg-2)}
 .chat-head h3{margin:0;font:500 20px var(--serif);display:flex;align-items:center;gap:10px}
 .conn{display:inline-flex;align-items:center;gap:6px;font:500 10.5px var(--mono);letter-spacing:.1em;color:var(--mute);text-transform:uppercase}
 .conn::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
-.conn[data-s="connecting"]::before{background:#ffc547;box-shadow:0 0 8px #ffc547}
+.conn[data-s="connecting"]::before{background:var(--gold);box-shadow:0 0 8px var(--gold)}
 .conn[data-s="down"]::before{background:var(--red);box-shadow:0 0 8px var(--red)}
 .src-toggles{display:flex;gap:6px;flex-wrap:wrap}
 .src-toggles button{opacity:.35;transition:opacity .2s,transform .15s}

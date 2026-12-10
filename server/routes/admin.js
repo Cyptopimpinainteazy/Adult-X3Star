@@ -10,6 +10,7 @@ const { HttpError, bad, str, intIn, numIn, oneOf } = require('./common');
 const AF = require('../affiliates');
 
 const r = express.Router();
+r.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 r.use(A.requireRole('admin'));
 const DAY = 86400000;
 const sum = (sql, ...p) => (get(sql, ...p) || {}).v || 0;
@@ -334,6 +335,14 @@ r.get('/traffic', (req, res) => {
     byPlacement: all("SELECT CASE WHEN placement = '' THEN 'room' ELSE placement END AS placement, COUNT(*) AS clicks FROM clicks WHERE created_at > ? GROUP BY 1 ORDER BY clicks DESC", since),
     byCampaign: all("SELECT CASE WHEN campaign = '' THEN '(none)' ELSE campaign END AS campaign, CASE WHEN source = '' THEN '(direct)' ELSE source END AS source, COUNT(*) AS clicks FROM clicks WHERE created_at > ? GROUP BY campaign, source ORDER BY clicks DESC LIMIT 30", since)
   });
+});
+
+/* ---------- page views (first-party hit counter) ---------- */
+r.get('/pageviews', (req, res) => {
+  const days = intIn(req.query.days ?? 30, 'days', 1, 365);
+  const page = str(req.query.path, 'path', 0, 200);
+  if (page && !page.startsWith('/')) throw bad('path must start with /');
+  res.json(require('../pageviews').stats({ days, page }));
 });
 
 /* ---------- ledger + audit ---------- */

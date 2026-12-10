@@ -19,7 +19,7 @@ const now = () => Date.now();
 const cfg = (BOOT && BOOT.economy) || E.DEFAULT_CONFIG;
 const itemById = (id) => E.itemById(cfg, id);
 const giftById = (id) => E.giftById(cfg, id);
-const RCOL = { common: '#b9b2bb', rare: '#5ab8ff', epic: '#c41dff', legendary: '#ffc547' };
+const RCOL = { common: '#b9b2bb', rare: '#5ab8ff', epic: '#c41dff', legendary: 'var(--gold)' };
 const clock = (ms) => { ms = Math.max(0, ms); const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); };
 const dclock = (ms) => { const d = Math.floor(ms / 86400000); return d ? `${d}d ${clock(ms % 86400000)}` : clock(ms); };
 const dm = (n) => `💎 ${fmt.num(n)}`;
@@ -46,14 +46,27 @@ const Econ = {
       this.summary = res.econ; return res.result;
     }
     const r = localFn(this.state, cfg, now()); this.save(); return r;
+  },
+  /** API mode: re-read the summary (missions also progress from chat, which answers over the socket). */
+  async refresh() {
+    if (!API || !this.me) return;
+    try { this.summary = (await X3API.get('/api/econ')).econ; } catch {}
   }
 };
 const S = () => Econ.summary;
 const rng = Math.random;
 
+/** The creator on screen while the live stage is open (her fan club earns watch time). */
+const watchRoom = () => (document.body.dataset.route === 'live' && X.stage.id) || null;
+const inLocalPk = (id) => !API && PK.state && PK.state.phase === 'live' && (PK.state.a.id === id || PK.state.b.id === id);
 const actions = {
   daily: () => Econ.run('daily', {}, (s, c, t) => E.claimDaily(s, c, t, rng)),
-  watch: (seconds) => Econ.run('watch', { seconds }, (s, c, t) => E.tickWatch(s, c, t, seconds)),
+  watch: (seconds) => { const room = watchRoom(); return Econ.run('watch', { seconds, room }, (s, c, t) => E.tickWatch(s, c, t, seconds, room)); },
+  mission: (id) => Econ.run('missions/claim', { id }, (s, c, t) => E.claimMission(s, c, t, id)),
+  heatChest: (i) => Econ.run('missions/chest', { i }, (s, c, t) => E.claimHeatChest(s, c, t, i, rng)),
+  fanJoin: (creatorId) => Econ.run('fanclub/join', { creatorId }, (s, c, t) => { const r = E.joinFanClub(s, c, t, creatorId); if (inLocalPk(creatorId)) E.progressMission(s, c, t, 'pk_gift', 1); return r; }),
+  fanCheckin: (creatorId) => Econ.run('fanclub/checkin', { creatorId }, (s, c, t) => E.fanCheckin(s, c, t, creatorId)),
+  fanLeave: (creatorId) => Econ.run('fanclub/leave', { creatorId }, (s, c, t) => E.leaveFanClub(s, c, t, creatorId)),
   chest: (i) => Econ.run('watch/claim', { i }, (s, c, t) => E.claimWatchChest(s, c, t, i)),
   buy: (itemId) => Econ.run('store/buy', { itemId }, (s, c, t) => E.buyItem(s, c, t, itemId)),
   equip: (slot, itemId) => Econ.run('equip', { slot, itemId }, (s, c, t) => E.equip(s, c, t, slot, itemId)),
@@ -64,7 +77,12 @@ const actions = {
   limit: (usd) => Econ.run('limits', { dailyCapUsd: usd }, (s, c, t) => E.setDailyCap(s, c, t, usd)),
   purchase: (packId) => Econ.run('purchase', { packId }, (s, c, t) => ({ ...E.creditPurchase(s, c, t, packId), test: true })),
   gift: async (creatorId, giftId, qty) => {
-    const r = await Econ.run('gift', { creatorId, giftId, qty }, (s, c, t) => E.sendGift(s, c, t, giftId, qty));
+    const r = await Econ.run('gift', { creatorId, giftId, qty }, (s, c, t) => {
+      const g = E.sendGift(s, c, t, giftId, qty, creatorId);
+      if (!inLocalPk(creatorId)) return g;
+      E.progressMission(s, c, t, 'pk_gift', 1);
+      return { ...g, pkMultiplier: E.pkMultiplier(PK.state.endsAt, t, c), pkPoints: E.pkPoints(g.cost, PK.state.endsAt, t, c) };
+    });
     if (!API) X.bus.emit({ type: 'gift', site: 'X3', room: creatorId, user: X.ui.meName(), giftId, qty, diamonds: r.cost, own: true, level: lvl(), vip: vipT(), cosmetics: S().equipped });
     return r;
   }
@@ -127,6 +145,17 @@ function paintHUD(before, from) {
   const C = 2 * Math.PI * 15.5; $('#hudRing').style.strokeDasharray = C; $('#hudRing').style.strokeDashoffset = C * (1 - s.level.pct);
   $('#hudLv').title = `Level ${s.level.level} · ${fmt.num(s.level.into)} / ${fmt.num(s.level.need)} XP`;
   $('#hudLv').classList.toggle('vip', !!s.vip);
+  noticeMissions();
+}
+/* "Mission complete" toast the first time a mission becomes claimable (not for ones already done on load). */
+let missionSeen = null;
+function noticeMissions() {
+  const m = S() && S().missions; if (!m) return;
+  const ready = m.daily.filter(x => x.ready).map(x => x.id);
+  const fresh = missionSeen && Econ.signedIn() ? m.daily.filter(x => x.ready && !missionSeen.has(x.id)) : [];
+  if (fresh.length === 1) toast(`Mission complete: ${fresh[0].label} — claim +${fresh[0].heat} Heat on Rewards`, 'ok');
+  else if (fresh.length > 1) toast(`${fresh.length} missions complete — claim +${fresh.reduce((a, x) => a + x.heat, 0)} Heat on Rewards`, 'ok');
+  missionSeen = new Set(ready);
 }
 function flyGems(fromEl, count) {
   const src = (fromEl.getBoundingClientRect ? fromEl : document.body).getBoundingClientRect(), dst = $('#hudDm').getBoundingClientRect();
@@ -286,7 +315,12 @@ function fullscreenGift(m, g) {
   };
   nextFs();
 }
-const idChip = (m) => `${m.vip ? `<span class="vipb v${m.vip}">${['', '◆', '◆◆', '♛'][m.vip]}</span>` : ''}${m.level ? `<span class="lvb">Lv ${m.level}</span>` : ''}`;
+/* fan-club chip: her ticker + the fan's level; tiers at levels 5 / 10 / 15; it glows on days the fan was active */
+const fanTier = (lv) => (lv >= 15 ? 4 : lv >= 10 ? 3 : lv >= 5 ? 2 : 1);
+const fanChip = (f, cls = '') => (f ? `<span class="fanb t${fanTier(f.level)}${f.lit ? ' lit' : ''}${cls ? ' ' + cls : ''}" title="${esc(f.tag)} fan club · level ${f.level}">♥ ${esc(f.tag)} ${f.level}</span>` : '');
+/** The signed-in fan's own chip for a room (own messages are drawn before the server echoes them). */
+const ownFan = (room) => { const f = room && S() && S().fans ? S().fans[room] : null, cr = room && X.byId[room]; return f && cr ? { tag: cr.ticker, level: f.level, lit: f.lit } : null; };
+const idChip = (m) => `${m.vip ? `<span class="vipb v${m.vip}">${['', '◆', '◆◆', '♛'][m.vip]}</span>` : ''}${m.level ? `<span class="lvb">Lv ${m.level}</span>` : ''}${fanChip(m.fan)}`;
 function onGiftMsg(m) {
   const g = giftById(m.giftId); if (!g) return;
   const fxKind = E.giftFx(g), inRoom = m.room && m.room === X.stage.id && document.body.dataset.route === 'live';
@@ -365,6 +399,7 @@ async function sendGift(btn, isCombo) {
   if ($('#gsBal')) paintGiftFoot();
   track('gift', { model: gp.creator, gift: gp.gift, qty, diamonds: r.cost });
   if (r.familyPoints) toast(`+${fmt.num(r.familyPoints)} family points${r.war ? ' (war ×' + cfg.families.warMultiplier + ')' : ''}`, 'ok');
+  if (r.pkMultiplier > 1) toast(`×${r.pkMultiplier} final rush: +${fmt.num(r.pkPoints)} PK points`, 'ok');
   combo(g, qty, isCombo);
 }
 function combo(g, qty, isCombo) {
@@ -395,16 +430,21 @@ function onStage(m) {
       <div class="qgifts" id="sbQuick"></div>
       <select class="sel" id="sbFilter" aria-label="View filter"></select>
       <button class="btn btn--sm" id="sbGuest">Join guest queue</button>
+      <button class="btn btn--sm" id="sbFan">💗 Fan club</button>
     </div>`);
     $('#stageGoal').parentElement.insertBefore(bar, $('#stageGoal'));
     const fans = el('<div class="stage-fans" id="stageFans"></div>'); bar.after(fans);
+    const hourly = el('<button class="hourly" id="stageHourly" hidden></button>'); fans.after(hourly);
     $('#sbGift').onclick = () => openGifts(X.stage.id);
     $('#sbFilter').onchange = (e) => applyFilter(e.target.value, true);
     $('#sbGuest').onclick = guestQueue;
+    $('#sbFan').onclick = fanStageAction;
+    hourly.onclick = openHourly;
   }
   $('#sbQuick').innerHTML = ['rose', 'heart', 'champagne', 'ring'].map(id => { const g = giftById(id); return `<button class="qg" data-g="${id}" title="${esc(g.name)} · 💎 ${g.price}">${g.icon}<small>${g.price}</small></button>`; }).join('');
   $$('#sbQuick .qg').forEach(b => b.onclick = () => { gp.creator = X.stage.id; gp.gift = b.dataset.g; gp.qty = 1; sendGift(b, gp.combo && gp.combo.gift === b.dataset.g); });
-  paintFilterSelect(); applyFilter(store.get('viewFilter', ''), false); paintFans();
+  paintFilterSelect(); applyFilter(store.get('viewFilter', ''), false); paintFans(); paintFanBtn(); paintHourly();
+  if (API && !Hourly.data) loadHourly();
   if (WS()) WS().sendRaw({ type: 'join', room: m.id });
   else if (Econ.signedIn() && S() && (S().equipped.entrance || vipT())) setTimeout(() => onEnter({ room: m.id, user: X.ui.meName(), level: lvl(), vip: vipT(), entrance: S().equipped.entrance || `ent_vip${vipT()}` }), 700);
   loadPinned(m.id);
@@ -454,20 +494,100 @@ function guestQueue() {
 }
 const rand = (a, b) => a + Math.random() * (b - a);
 
+/* ---------- fan club on the stage: one-tap fan check-in, otherwise her fan club ---------- */
+function paintFanBtn() {
+  const b = $('#sbFan'); if (!b) return;
+  const f = S() && S().fans ? S().fans[X.stage.id] : null;
+  b.textContent = f ? (f.checkedIn ? `💗 Fan Lv ${f.level}` : '💗 Fan check-in') : '💗 Join fan club';
+  b.classList.toggle('btn--green', !!f && !f.checkedIn);
+}
+async function fanStageAction() {
+  const id = X.stage.id, f = S() && S().fans ? S().fans[id] : null, b = $('#sbFan');
+  if (!f || f.checkedIn) return openFanClub(id);
+  b.disabled = true;
+  const r = await act(() => actions.fanCheckin(id), { from: b, ok: (x) => (x.intimacy ? `Fan check-in: +${x.intimacy} intimacy` : 'Fan check-in done · today\'s intimacy cap is already reached') });
+  b.disabled = false;
+  if (r) { burstAt(b, 14); if (r.levelUp) toast(`Fan level ${r.levelUp} in ${X.byId[id] ? X.byId[id].ticker : id}'s club`, 'ok'); track('fan_checkin', { creator: id }); }
+  paintFanBtn();
+}
+function onFanJoin(m) {
+  if (!m.room || m.room !== X.stage.id || document.body.dataset.route !== 'live') return;
+  const box = $('#stageVideo'); if (!box) return;
+  const b = el(`<div class="entrance v${m.vip || 0}">${idChip(m)}<b>${esc(m.user)}</b> joined the fan club 💗</div>`);
+  box.appendChild(b); setTimeout(() => b.remove(), 4600);
+}
+
+/* ---------- hourly ranking: stage strip + board (server data; hidden in local mode) ---------- */
+const Hourly = { data: null, skew: 0 };
+function setHourly(d) {
+  if (!d) return; Hourly.data = d; Hourly.skew = (d.now || now()) - now(); paintHourly();
+  if (Hourly.board && Hourly.board.api.el.isConnected) Hourly.board.paint();   // the open board follows the pushes too
+}
+async function loadHourly() { try { setHourly((await X3API.get('/api/rankings/hourly')).hourly); } catch {} }
+const hourEnds = () => Hourly.data.endsAt - Hourly.skew;
+function paintHourly() {
+  const strip = $('#stageHourly'); if (!strip) return;
+  const d = Hourly.data; strip.hidden = !API || !d; if (strip.hidden) return;
+  const id = X.stage.id, i = d.top.findIndex(x => x.id === id), me = d.top[i], max = (cfg.hourly && cfg.hourly.top) || 10;
+  const crown = !!(d.last[0] && d.last[0].id === id);
+  const txt = i === 0 ? `<b>#1</b> this hour${d.top[1] ? ` · <b>💎 ${fmt.num(Math.max(0, me.diamonds - d.top[1].diamonds))}</b> ahead of #2` : ''}`
+    : i > 0 ? `<b>#${i + 1}</b> this hour · <b>💎 ${fmt.num(d.top[i - 1].diamonds - me.diamonds + 1)}</b> to pass #${i}`
+    : d.top.length >= max ? `Not in the top ${max} this hour · <b>💎 ${fmt.num(Math.max(1, d.top[d.top.length - 1].diamonds - ((d.live && d.live[id]) || 0) + 1))}</b> puts her on the board`
+    : 'Not ranked this hour yet · any gift puts her on the board';
+  // the countdown is filled now, not on the next ticker second: this strip repaints on every ranking push
+  strip.innerHTML = `<span aria-hidden="true">${crown ? '👑' : '⏱'}</span><span>${crown ? 'Last hour\'s #1 · ' : ''}${txt}</span><span class="hr-t mono" data-cd="${hourEnds()}" aria-hidden="true">${dclock(Math.max(0, hourEnds() - now()))}</span><span class="hr-go">Ranking<span aria-hidden="true"> ›</span></span>`;
+  strip.classList.toggle('top', i === 0);
+}
+function openHourly() {
+  const d = Hourly.data; if (!d) return;
+  let tab = 'now';
+  const api = openModal(`<div class="modal-h"><span class="eyebrow">Hourly ranking</span><h3>Top creators this hour</h3><p>Every diamond gifted on x3STAR counts. The board resets on the hour: <span class="mono" data-cd="${hourEnds()}"></span> left.</p></div>
+    <div class="modal-b"><div class="seg" id="hrTabs"><button data-v="now" class="on">This hour</button><button data-v="last">Last hour</button></div><div id="hrList"></div></div>`);
+  const paint = () => {
+    const rows = tab === 'now' ? Hourly.data.top : Hourly.data.last, cd = $('.modal-h [data-cd]', api.root);
+    if (cd) { cd.dataset.cd = hourEnds(); cd.textContent = dclock(Math.max(0, hourEnds() - now())); }   // a new hour's push moves the reset
+    $('#hrList', api.root).innerHTML = rows.length ? `<ol class="lb">${rows.map(r => `<li><b>${r.rank === 1 ? '👑 ' : ''}${esc(r.name)}</b><span>💎 ${fmt.num(r.diamonds)}</span></li>`).join('')}</ol>`
+      : `<p class="note">${tab === 'now' ? 'No gifts yet this hour. The first one takes #1.' : 'No gifts last hour.'}</p>`;
+  };
+  $$('#hrTabs button', api.root).forEach(b => b.onclick = () => { tab = b.dataset.v; $$('#hrTabs button', api.root).forEach(x => x.classList.toggle('on', x === b)); paint(); });
+  Hourly.board = { api, paint };
+  paint(); track('hourly_open', { room: X.stage.id });
+}
+
+/* ---------- rewards pushed by the server (PK wins) ---------- */
+function onReward(m) {
+  if (m.econ) Econ.summary = m.econ;
+  paintHUD(); refreshViews();
+  if (m.levelUps && m.levelUps.length) showLevelUps(m.levelUps);
+  if (m.kind === 'pk') {
+    const xp = m.xp ? `+${fmt.num(m.xp)} XP` : '';
+    toast(m.mvp ? `⚔ PK MVP: ${m.creator} won. ${xp ? xp + ' and the' : 'You get the'} PK MVP badge for ${cfg.pk.mvpBadgeHours || 24} h` : `${m.creator} won the PK${xp ? `: ${xp} for backing her` : ''}`, 'ok');
+  }
+}
+
 /* =====================================================================
    PK battles
    ===================================================================== */
 const PK = {
-  state: null, local: !API,
+  state: null, local: !API, streaks: {},
   set(st) { this.state = st; if (st) this.skew = (st.now || now()) - now(); paintPK(); },
-  add(side, d, user) { const s = this.state; if (!s || s.phase !== 'live') return; s[side].score += d; s.mvp = s.mvp || []; const m = s.mvp.find(x => x.name === user); if (m) m.diamonds += d; else s.mvp.push({ name: user, diamonds: d, side }); s.mvp.sort((a, b) => b.diamonds - a.diamonds); paintPK(); },
+  /** local mode: gift points count ×finalMultiplier in the final rush, like the server */
+  add(side, d, user) { const s = this.state; if (!s || s.phase !== 'live') return; const pts = E.pkPoints(d, s.endsAt, now(), cfg); s[side].score += pts; s.mvp = s.mvp || []; const m = s.mvp.find(x => x.name === user && x.side === side); if (m) m.diamonds += pts; else s.mvp.push({ name: user, diamonds: pts, side }); s.mvp.sort((a, b) => b.diamonds - a.diamonds); paintPK(); },
   localTick() {
     const s = this.state, t = now();
     if (!s || (s.phase === 'result' && t >= s.nextAt)) {
-      const live = [...X.models].sort(() => Math.random() - .5);
-      this.state = { id: Math.random().toString(36).slice(2), phase: 'live', a: { id: live[0].id, name: live[0].name, score: 0 }, b: { id: live[1].id, name: live[1].name, score: 0 }, endsAt: t + cfg.pk.durationSec * 1000, mvp: [] };
+      const live = [...X.models].sort(() => Math.random() - .5), side = (m) => ({ id: m.id, name: m.name, score: 0, streak: this.streaks[m.id] || 0 });
+      this.state = { id: Math.random().toString(36).slice(2), phase: 'live', a: side(live[0]), b: side(live[1]), endsAt: t + cfg.pk.durationSec * 1000, mvp: [] };
     } else if (s.phase === 'live' && t >= s.endsAt) {
       s.phase = 'result'; s.winner = s.a.score === s.b.score ? 'draw' : s.a.score > s.b.score ? 'a' : 'b'; s.nextAt = t + cfg.pk.cooldownSec * 1000;
+      if (s.winner === 'draw') { s.a.streak = s.b.streak = this.streaks[s.a.id] = this.streaks[s.b.id] = 0; s.reward = null; }
+      else {
+        const w = s[s.winner], l = s[s.winner === 'a' ? 'b' : 'a'], backers = (s.mvp || []).filter(x => x.side === s.winner);
+        w.streak = this.streaks[w.id] = (this.streaks[w.id] || 0) + 1; l.streak = this.streaks[l.id] = 0;
+        const me = X.ui.meName(), mine = backers.find(x => x.name === me);
+        s.reward = backers[0] ? { name: backers[0].name, badge: backers[0] === mine, hours: cfg.pk.mvpBadgeHours } : null;
+        if (mine && Econ.state) { const r = E.pkReward(Econ.state, cfg, t, { points: mine.diamonds, mvp: backers[0] === mine }); Econ.save(); onReward({ kind: 'pk', creator: w.name, ...r }); }
+      }
     } else if (s.phase === 'live' && Math.random() < 0.5) {
       const side = Math.random() < 0.5 ? 'a' : 'b', g = cfg.gifts[Math.floor(Math.pow(Math.random(), 2.4) * 9)];
       this.add(side, g.price * (g.price < 50 ? [1, 5, 10][Math.floor(Math.random() * 3)] : 1), ['nightowl_88', 'quietwhale', 'blk_card', 'vanta', 'gold_tooth', 'k1ngpin'][Math.floor(Math.random() * 6)]);
@@ -477,7 +597,7 @@ const PK = {
 };
 function mountPK() {
   const host = $('#sec-stage .wrap'); if (!host || $('#pk')) return;
-  const sec = el(`<div class="pk panel reveal in" id="pk"><div class="pk-h"><span class="eyebrow">PK battle</span><span class="pk-t mono" id="pkT">—</span></div>
+  const sec = el(`<div class="pk panel reveal in" id="pk"><div class="pk-h"><span class="eyebrow">PK battle</span><span class="pk-x2" id="pkX2" hidden></span><span class="pk-t mono" id="pkT">—</span></div>
     <div class="pk-arena"><div class="pk-side a" id="pkA"></div><div class="pk-vs">VS</div><div class="pk-side b" id="pkB"></div></div>
     <div class="pk-bar"><i id="pkBarA"></i><i id="pkBarB"></i><span id="pkSa">0</span><span id="pkSb">0</span></div>
     <div class="pk-f"><div class="pk-mvp" id="pkMvp"></div><div class="pk-note" id="pkNote">${API ? '' : 'Demo battle — other viewers simulated'}</div></div><div class="pk-res" id="pkRes" hidden></div></div>`);
@@ -486,7 +606,7 @@ function mountPK() {
 function paintPK() {
   const s = PK.state, box = $('#pk'); if (!box || !s || !s.a) return;
   const t = now() + (PK.skew || 0);
-  const side = (k) => { const c = s[k], m = X.byId[c.id]; return `<div class="pk-ava" style="background-image:url(${m ? U.poster(m) : ''})"></div><b>${esc(c.name)}</b><div class="pk-btns"><button class="btn btn--sm btn--green" data-pk="${c.id}" data-g="rose">🌹 ×10</button><button class="btn btn--sm" data-pk="${c.id}" data-g="champagne">🍾</button><button class="btn btn--sm btn--primary" data-pk="${c.id}" data-open>🎁</button></div>`; };
+  const side = (k) => { const c = s[k], m = X.byId[c.id]; return `<div class="pk-ava" style="background-image:url(${m ? U.poster(m) : ''})"></div><b>${esc(c.name)}${c.streak >= 2 ? `<span class="pk-streak" title="${c.streak} PK wins in a row">🔥${c.streak}</span>` : ''}</b><div class="pk-btns"><button class="btn btn--sm btn--green" data-pk="${c.id}" data-g="rose">🌹 ×10</button><button class="btn btn--sm" data-pk="${c.id}" data-g="champagne">🍾</button><button class="btn btn--sm btn--primary" data-pk="${c.id}" data-open>🎁</button></div>`; };
   if (box.dataset.pk !== s.id) {
     box.dataset.pk = s.id; $('#pkA').innerHTML = side('a'); $('#pkB').innerHTML = side('b');
     $$('#pk [data-pk]').forEach(b => b.onclick = () => { if (b.dataset.open !== undefined) return openGifts(b.dataset.pk); gp.creator = b.dataset.pk; gp.gift = b.dataset.g; gp.qty = b.dataset.g === 'rose' ? 10 : 1; sendGift(b); });
@@ -496,12 +616,14 @@ function paintPK() {
   $('#pkSa').textContent = fmt.num(s.a.score); $('#pkSb').textContent = fmt.num(s.b.score);
   $('#pkT').textContent = s.phase === 'live' ? clock(s.endsAt - t) : s.phase === 'result' ? `Next PK in ${clock(s.nextAt - t)}` : 'Waiting for creators';
   box.classList.toggle('hot', s.phase === 'live' && s.endsAt - t < 30000);
+  const fin = s.final || { sec: cfg.pk.finalSec || 0, multiplier: cfg.pk.finalMultiplier || 1 }, x2 = $('#pkX2');
+  if (x2) { x2.hidden = !(s.phase === 'live' && fin.multiplier > 1 && s.endsAt - t > 0 && s.endsAt - t <= fin.sec * 1000); x2.textContent = `×${fin.multiplier} FINAL RUSH`; }
   $('#pkMvp').innerHTML = (s.mvp || []).slice(0, 3).map((m, i) => `<span>${['🥇', '🥈', '🥉'][i]} ${esc(m.name)} <b>${fmt.k(m.diamonds)}</b></span>`).join('') || '<span class="dim">No gifts yet — be MVP</span>';
   const res = $('#pkRes');
   if (s.phase === 'result') {
     res.hidden = false;
     const w = s.winner === 'draw' ? null : s[s.winner];
-    res.innerHTML = w ? `<div class="stamp win">WIN</div><b>${esc(w.name)}</b><small>takes the PK · ${fmt.num(w.score)} 💎</small>` : '<div class="stamp">DRAW</div>';
+    res.innerHTML = w ? `<div class="stamp win">WIN</div><b>${esc(w.name)}</b><small>takes the PK · ${fmt.num(w.score)} pt${w.score === 1 ? '' : 's'}${w.streak >= 2 ? ` · 🔥 ${w.streak} wins in a row` : ''}</small>${s.reward ? `<small>⚔ MVP ${esc(s.reward.name)}${s.reward.badge ? ` · PK MVP badge for ${s.reward.hours || cfg.pk.mvpBadgeHours} h` : ''}</small>` : ''}` : '<div class="stamp">DRAW</div>';
     if (res.dataset.id !== s.id) { res.dataset.id = s.id; burstAt(res, 30); }
     box.querySelectorAll('.pk-side').forEach(x => x.classList.toggle('lose', !!w && !x.classList.contains(s.winner)));
   } else { res.hidden = true; box.querySelectorAll('.pk-side').forEach(x => x.classList.remove('lose')); }
@@ -517,7 +639,10 @@ X.bus.onRaw((m) => {
   if (m.type === 'gift') onGiftMsg(m);
   else if (m.type === 'enter') onEnter(m);
   else if (m.type === 'pk' && m.state) PK.set(m.state);
-  else if (m.type === 'hello') { if (m.pk) PK.set(m.pk); }
+  else if (m.type === 'hourly' && m.ranking) setHourly(m.ranking);
+  else if (m.type === 'fanjoin') onFanJoin(m);
+  else if (m.type === 'reward') onReward(m);
+  else if (m.type === 'hello') { if (m.pk) PK.set(m.pk); if (m.hourly) setHourly(m.hourly); }
   else if (m.type === 'error' && m.message) toast(m.message);
 });
 
@@ -525,9 +650,9 @@ X.bus.onRaw((m) => {
 function decorate(m) {
   const c = m.cosmetics || (m.own && S() ? S().equipped : null) || {};
   const level = m.level || (m.own ? lvl() : 0), vip = m.vip || (m.own ? vipT() : 0);
-  const badge = c.badge ? itemById(c.badge) : null;
+  const badge = c.badge ? itemById(c.badge) : null, fan = m.fan || (m.own ? ownFan(m.room) : null);
   return {
-    pre: `${vip ? `<span class="vipb v${vip}">${['', '◆', '◆◆', '♛'][vip]}</span>` : ''}${level ? `<span class="lvb">Lv ${level}</span>` : ''}${badge ? `<span class="bdg" title="${esc(badge.name)}">${esc(badge.icon || '✦')}</span>` : ''}`,
+    pre: `${vip ? `<span class="vipb v${vip}">${['', '◆', '◆◆', '♛'][vip]}</span>` : ''}${level ? `<span class="lvb">Lv ${level}</span>` : ''}${badge ? `<span class="bdg" title="${esc(badge.name)}">${esc(badge.icon || '✦')}</span>` : ''}${fanChip(fan)}`,
     nameClass: c.namecolor ? 'nc-' + c.namecolor : '',
     bubbleClass: c.bubble ? 'bub ' + c.bubble : ''
   };
@@ -613,8 +738,38 @@ function showBoxReveal(res) {
    ===================================================================== */
 let shopType = 'filter';
 function shopTab(t) { shopType = t; paintShop(); const s = $('#shop'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+/* Rewards re-renders replace the control that had focus; keyboard focus moves to its successor (same data-* attributes).
+   - the last control focused on the page is remembered: a button disabled in flight loses focus before the re-render;
+   - while a window is open the page waits to re-render, so the window can hand focus back to the button that opened it. */
+const RW_CONTROLS = 'button, a[href], input, select, textarea, summary';
+function focusKeyOf(a, root) {
+  const attrs = a && a.attributes ? [...a.attributes].filter(x => x.name.startsWith('data-')) : [];
+  const idx = root ? [...root.querySelectorAll(RW_CONTROLS)].indexOf(a) : -1;
+  if (!attrs.length && idx < 0) return null;
+  return { sel: attrs.length ? attrs.map(x => `[${x.name}${x.value ? `="${CSS.escape(x.value)}"` : ''}]`).join('') : null,
+    kind: attrs.length ? `[${attrs[0].name}]` : null, value: attrs.length ? attrs[0].value : '', idx, at: now() };
+}
+let rwFocus = null, rwDirty = false;
+addEventListener('focusin', (e) => { const root = $('#rewardsInner'); if (root && root.contains(e.target)) rwFocus = focusKeyOf(e.target, root); });
+addEventListener('pointerdown', () => { rwFocus = null; }, true);   // a click anywhere means the user moved on: never pull focus back to an older control
+new MutationObserver(() => { if (rwDirty && !document.querySelector('.scrim')) { rwDirty = false; if (document.body.dataset.route === 'rewards') renderRewards(); } }).observe(document.body, { childList: true });
+function focusKeyIn(root) {
+  const a = document.activeElement;
+  if (a && a !== root && root.contains(a)) return focusKeyOf(a, root);
+  return (!a || a === document.body) && rwFocus && now() - rwFocus.at < 15000 ? rwFocus : null;
+}
+function restoreFocus(root, key) {
+  if (!key) return;
+  const usable = (x) => x && !x.disabled && x.offsetParent !== null, all = [...root.querySelectorAll(RW_CONTROLS)];
+  const exact = key.sel ? $(key.sel, root) : null;
+  const swap = key.kind === '[data-buy]' ? $(`[data-eq="${CSS.escape(key.value)}"]`, root) : null;   // a bought item: its Equip button
+  // otherwise the next usable control in reading order from where it stood (a claimed row's button is gone, a claimed card's is disabled), else the one before
+  const t = [exact, swap].find(usable) || (key.idx >= 0 ? all.slice(key.idx).find(usable) || all.slice(0, key.idx).reverse().find(usable) : null);
+  if (t) t.focus({ preventScroll: true });
+}
 function renderRewards() {
   const root = $('#rewardsInner'); if (!root) return;
+  const refocus = focusKeyIn(root);
   if (!Econ.signedIn()) { root.innerHTML = `<div class="panel" style="padding:60px 30px;text-align:center"><h3 style="font:500 38px var(--serif);margin:0 0 10px">Sign in to start earning.</h3><p style="color:var(--mute);margin:0 0 24px">New accounts get 100 💎, a daily check-in streak and watch-time chests.</p><button class="btn btn--primary btn--lg" id="rwAuth">Create free account</button></div>`; $('#rwAuth').onclick = () => openAuth(); return; }
   Econ.refreshLocal();
   const s = S(), d = s.daily, ev = s.event;
@@ -629,6 +784,7 @@ function renderRewards() {
       ${ev ? `<div class="panel rw-card rw-event"><span class="eyebrow">Weekly event · ends in <span class="mono" data-cd="${now() + ev.endsInMs}"></span></span><h3>${esc(ev.name)}</h3><p>${esc(ev.desc)}</p><div class="goal-bar"><i style="width:${(ev.progress / ev.goal * 100).toFixed(1)}%"></i></div><small class="mono">${fmt.num(ev.progress)} / ${fmt.num(ev.goal)} 💎</small>
         <div class="rw-row"><small>Reward: ${ev.reward.diamonds} 💎${ev.reward.item ? ' + ' + esc(itemById(ev.reward.item).name) + ' badge' : ''}</small></div><button class="btn btn--block ${ev.done && !ev.claimed ? 'btn--green' : ''}" data-event ${ev.done && !ev.claimed ? '' : 'disabled'}>${ev.claimed ? 'Claimed ✓' : ev.done ? 'Claim reward' : 'Gift to progress'}</button></div>` : ''}
     </div>
+    ${missionsHTML(s)}
 
     <div class="section-head" style="margin-top:70px"><div><span class="eyebrow">Diamond store</span><h2>Top up <em>💎</em></h2></div><p>${s.firstPurchase ? 'Your first top-up is doubled. ' : ''}A new flash pack every ${cfg.flashSale.windowHours} hours.</p></div>
     <div class="packs" id="packs">${packCards()}</div>${testNote()}
@@ -653,6 +809,13 @@ function renderRewards() {
   $('[data-daily]', root).onclick = openDaily;
   $('[data-chests]', root).onclick = openChests;
   const evb = $('[data-event]', root); if (evb) evb.onclick = () => act(() => actions.event(), { from: evb, ok: (r) => `Event reward: +${r.diamonds} 💎${r.item ? ' + ' + r.item.name : ''}` });
+  $$('[data-mission]', root).forEach(b => b.onclick = async () => {
+    const at = b.getBoundingClientRect(), from = { getBoundingClientRect: () => at };   // the page re-renders after a claim
+    b.disabled = true;
+    const r = await act(() => actions.mission(b.dataset.mission), { from, ok: (x) => `${x.label}: +${x.heat} Heat${x.diamonds ? ` · +${x.diamonds} 💎` : ''}` });
+    if (r) { burstAt(from, 14); track('mission_claim', { mission: r.id }); } else b.disabled = false;
+  });
+  const hb = $('[data-heat]', root); if (hb) hb.onclick = openHeatChests;
   $$('[data-vip]', root).forEach(b => b.onclick = () => buyVipFlow(+b.dataset.vip, b));
   $$('[data-rebate]', root).forEach(b => b.onclick = () => act(() => actions.rebate(), { from: b, ok: (r) => `VIP rebate +${r.diamonds} 💎` }));
   $$('[data-box]', root).forEach(b => b.onclick = async () => { b.disabled = true; const r = await act(() => actions.gacha(b.dataset.box, +b.dataset.n)); b.disabled = false; if (r) { showBoxReveal(r); track('gacha', { box: b.dataset.box, n: +b.dataset.n }); } });
@@ -660,12 +823,51 @@ function renderRewards() {
   $$('[data-jump]', root).forEach(a => a.onclick = (e) => { e.preventDefault(); $('#' + a.dataset.jump).scrollIntoView({ behavior: 'smooth' }); });
   paintShop();
   const road = $('.road', root), cur = $('.rd.next', root) || $('.rd.done:last-of-type', root); if (road && cur) road.scrollLeft = cur.offsetLeft - road.clientWidth / 2;
+  restoreFocus(root, refocus);
+}
+/* Daily missions + Heat (Rewards page, after the top cards) */
+function missionsHTML(s) {
+  const M = s.missions; if (!M || !M.daily.length) return '';
+  const ready = M.chests.filter(c => c.ready).length, pct = M.maxHeat ? Math.min(100, M.heat / M.maxHeat * 100) : 0;
+  const reward = (m) => [`+${m.heat} Heat`, m.xp ? `+${m.xp} XP` : '', m.diamonds ? `+${m.diamonds} 💎` : ''].filter(Boolean).join(' ·\u00a0');
+  const last = M.chests[M.chests.length - 1], box = last && last.box ? cfg.gacha.boxes.find(b => b.id === last.box) : null;
+  return `<div class="section-head" style="margin-top:70px"><div><span class="eyebrow">Daily missions</span><h2>Turn up the <em>heat</em>.</h2></div><p>Claim a finished mission to add its Heat. Heat opens ${M.chests.length} chests${box ? `, and the last one holds a free ${esc(box.name)}` : ''}.</p></div>
+    <div class="earn-grid">
+      <div class="panel"><div class="chat-head"><h3>Today's missions</h3><span class="conn">Resets in <span class="mono" data-cd="${now() + M.resetInMs}"></span></span></div>
+        ${M.daily.map(m => `<div class="quest ${m.done ? 'done' : ''} ${m.claimed ? 'claimed' : ''}"><div><b>${esc(m.label)}</b><small>${[`${fmt.num(m.progress)}\u00a0/\u00a0${fmt.num(m.goal)}`, reward(m)].join(' ·\u00a0')}</small></div>${m.claimed ? '<span class="mono up" style="font-size:12px">Claimed ✓</span>' : `<button class="btn btn--sm ${m.ready ? 'btn--green' : ''}" data-mission="${esc(m.id)}" ${m.ready ? '' : 'disabled'}>${m.ready ? `Claim +${m.heat} Heat` : 'In progress'}</button>`}<div class="qbar"><i style="width:${Math.min(100, m.progress / m.goal * 100).toFixed(1)}%"></i></div></div>`).join('')}
+      </div>
+      <div class="panel rw-card"><span class="eyebrow">Heat · today</span><div class="rw-big">🔥 <b>${fmt.num(M.heat)}</b></div>
+        <div class="goal-bar"><i style="width:${pct.toFixed(1)}%"></i></div><small class="mono">${fmt.num(M.heat)} / ${fmt.num(M.maxHeat)} Heat</small>
+        <div class="chest-line">${M.chests.map(c => `<div class="cl ${c.claimed ? 'claimed' : c.ready ? 'ready' : ''}"><i>${c.claimed ? '✓' : c.box ? '🎁' : '🔥'}</i><small>${c.heat}</small></div>`).join('')}</div>
+        <p class="note">${M.next ? `Next chest at <b class="mono">${fmt.num(M.next.heat)}</b> Heat.` : 'Every chest is unlocked today.'}</p>
+        <button class="btn btn--block ${ready ? 'btn--green' : ''}" data-heat>${ready ? `Open ${ready} Heat chest${ready > 1 ? 's' : ''}` : 'View Heat chests'}</button></div>
+    </div>`;
+}
+function openHeatChests() {
+  if (!Econ.signedIn()) return openAuth();
+  const M = S().missions;
+  const api = openModal(`<div class="modal-h"><span class="eyebrow">Heat chests</span><h3>Claim missions, open chests.</h3><p>Heat today: <b class="mono">${fmt.num(M.heat)}</b> · resets in <span class="mono" data-cd="${now() + M.resetInMs}"></span></p></div>
+    <div class="modal-b"><div class="chests">${M.chests.map(c => `<div class="chest-c ${c.claimed ? 'claimed' : c.ready ? 'ready' : ''}"><span class="ico">${c.claimed ? '✓' : c.box ? '🎁' : '🔥'}</span><b>${c.heat} Heat</b><small>${c.diamonds} 💎 · ${c.xp} XP${c.box ? ' · free box' : ''}</small>${c.ready ? `<button class="btn btn--sm btn--green" data-hc="${c.i}">Open</button>` : c.claimed ? '<em>Opened</em>' : `<em>${fmt.num(c.heat - M.heat)} to go</em>`}</div>`).join('')}</div>
+    ${vipT() ? `<p class="note">VIP bonus applied: +${Math.round(cfg.vip[vipT() - 1].dailyBonus * 100)}% diamonds.</p>` : ''}</div>`);
+  $$('[data-hc]', api.root).forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const r = await act(() => actions.heatChest(+b.dataset.hc), { from: b });
+    if (r) { burstAt(b, 14); b.parentElement.classList.remove('ready'); b.parentElement.classList.add('claimed'); b.replaceWith(el('<em>Opened</em>')); toast(`Heat chest opened: +${r.diamonds} 💎`, 'ok'); track('heat_chest', { i: r.i }); }
+    else b.disabled = false;
+  });
 }
 function buyVipFlow(tier, btn) {
   const v = cfg.vip[tier - 1], s = S();
   const api = openModal(`<div class="modal-h"><span class="vipb v${tier}">${esc(v.name)}</span><h3 style="margin-top:12px">${v.days} days of ${esc(v.name)}</h3><p>Renew within ${cfg.vipRenewGraceDays} days of expiry for ${Math.round(cfg.vipRenewRate * 100)}% of the price.</p></div>
     <div class="modal-b"><ul class="perks">${v.perks.map(p => `<li>${esc(p)}</li>`).join('')}</ul><button class="btn btn--primary btn--lg btn--block" data-go>Confirm</button><p class="note">Balance ${dm(s.diamonds)}</p></div>`);
-  $('[data-go]', api.root).onclick = async (e) => { const r = await act(() => actions.vip(tier), { from: e.currentTarget }); if (r) { api.close(); toast(`${v.name} active for ${v.days} days`, 'ok'); burstAt(btn, 30); track('vip', { tier }); } };
+  $('[data-go]', api.root).onclick = async (e) => {
+    const at = btn.getBoundingClientRect(), spot = { getBoundingClientRect: () => at };   // last resort only
+    const r = await act(() => actions.vip(tier), { from: e.currentTarget });
+    if (!r) return;
+    // the page holds its re-render while this window is open, so the VIP button is still there: burst where it is now
+    const live = btn.isConnected ? btn : $(`[data-vip="${tier}"]`);
+    api.close(); toast(`${v.name} active for ${v.days} days`, 'ok'); burstAt(live || spot, 30); track('vip', { tier });
+  };
 }
 function previewFor(it) {
   const m = X.byId[X.stage.id] || X.models[0];
@@ -683,11 +885,17 @@ function paintShop() {
   const s = S();
   grid.innerHTML = cfg.items.filter(i => i.type === shopType).map(it => {
     const own = s.inventory[it.id], eq = s.equipped[it.type] === it.id;
-    const how = it.price ? `💎 ${fmt.num(it.price)}` : it.vip ? `${esc(cfg.vip[it.vip - 1].name)} perk` : Object.values(cfg.levelRewards.items).includes(it.id) ? 'Level reward' : cfg.events.some(e => e.reward.item === it.id) ? 'Event reward' : 'Mystery box';
+    const how = it.price ? `💎 ${fmt.num(it.price)}` : it.vip ? `${esc(cfg.vip[it.vip - 1].name)} perk` : it.src ? esc(it.src) : Object.values(cfg.levelRewards.items).includes(it.id) ? 'Level reward' : cfg.events.some(e => e.reward.item === it.id) ? 'Event reward' : 'Mystery box';
     return `<div class="shop-i panel ${eq ? 'eq' : ''}" style="--rc:${RCOL[it.rarity]}">${previewFor(it)}<div class="si-b"><small style="color:${RCOL[it.rarity]}">${it.rarity}</small><b>${esc(it.name)}</b>${own && own.exp ? `<small class="mono">expires <span data-cd="${own.exp}"></span></small>` : ''}
       ${own ? `<button class="btn btn--sm btn--block ${eq ? '' : 'btn--primary'}" data-eq="${it.id}">${eq ? 'Unequip' : 'Equip'}</button>` : it.price ? `<button class="btn btn--sm btn--block" data-buy="${it.id}">${how}</button>` : `<span class="how">${how}</span>`}</div></div>`;
   }).join('');
-  $$('[data-buy]', grid).forEach(b => b.onclick = () => act(() => actions.buy(b.dataset.buy), { ok: (r) => `${r.item.name} unlocked` }).then(r => { if (r) { track('store_buy', { item: b.dataset.buy }); burstAt(b, 14); } }));
+  $$('[data-buy]', grid).forEach(b => b.onclick = () => { const at = b.getBoundingClientRect(), spot = { getBoundingClientRect: () => at };   // the page re-renders before the burst
+    act(() => actions.buy(b.dataset.buy), { ok: (r) => `${r.item.name} unlocked` }).then(r => {
+      if (!r) return;
+      track('store_buy', { item: b.dataset.buy });
+      const eq = $(`#shopGrid [data-eq="${CSS.escape(b.dataset.buy)}"]`);   // after the re-render the item's Equip button stands where Buy was
+      burstAt(eq && eq.offsetParent ? eq : spot, 14);
+    }); });
   $$('[data-eq]', grid).forEach(b => b.onclick = () => { const it = itemById(b.dataset.eq), on = S().equipped[it.type] !== it.id; act(() => actions.equip(it.type, on ? it.id : null), { ok: on ? `${it.name} equipped` : `${it.name} removed` }).then(() => { if (it.type === 'filter') { store.set('viewFilter', on ? it.id : ''); } }); });
 }
 
@@ -723,6 +931,84 @@ async function renderFamilies() {
 }
 
 /* =====================================================================
+   Fan clubs — the club window (join · fan level · fan check-in · ranking · leave)
+   ===================================================================== */
+async function fanClubData(id) {
+  if (!API) return { club: null, me: E.fanStatus(Econ.state, cfg, now(), id) };
+  const r = await X3API.get('/api/fanclub/' + encodeURIComponent(id));
+  return { club: r.club, me: r.me };
+}
+function fanClubHTML(id, club, me) {
+  const F = cfg.fanClub, m = X.byId[id], name = m ? m.name : id, tag = club ? club.tag : m ? m.ticker : id;
+  const members = club ? ` ${fmt.num(club.members)} member${club.members === 1 ? '' : 's'}.` : '';
+  if (!me || !me.member) return `<div class="modal-h"><span class="eyebrow">Fan club</span><h3>Join ${esc(name)}'s fan club</h3><p>Wear her ${esc(tag)} badge in her room and climb ${F.maxLevel} fan levels.${members}</p></div>
+    <div class="modal-b"><ul class="perks"><li>A ♥ ${esc(tag)} badge next to your name in her chat</li><li>Daily fan check-in: +${F.intimacy.checkin} intimacy</li><li>Intimacy from every gift to her (1 per 💎), from watching and from chatting in her room</li><li>A place in her fan ranking</li></ul>
+    <button class="btn btn--primary btn--lg btn--block" data-fanjoin>Join · 💎 ${fmt.num(F.joinCost)}</button>
+    <p class="note">${fmt.num(F.joinCost)} 💎 goes to ${esc(name)} as beans, like a gift. Balance ${dm(S().diamonds)}.</p></div>`;
+  const lv = me.level, top = club ? club.top : [{ name: X.ui.meName(), level: lv.level }];
+  return `<div class="modal-h"><span class="eyebrow">Fan club</span><h3>${esc(name)}'s fan club</h3><p>${fanChip({ tag, level: lv.level, lit: me.lit }, 'big')} Level ${lv.level} of ${F.maxLevel}.${members}</p></div>
+    <div class="modal-b">
+      <div><div class="goal-bar"><i style="width:${(lv.pct * 100).toFixed(1)}%"></i></div><small class="mono">${lv.level >= F.maxLevel ? 'Top fan level reached' : `${fmt.num(lv.into)} / ${fmt.num(lv.need)} intimacy to level ${lv.level + 1}`}</small></div>
+      <small class="mono">Today ${fmt.num(me.today)} / ${fmt.num(me.cap)} from check-in, watching and chat · gifts have no cap</small>
+      <button class="btn btn--block ${me.checkedIn ? '' : 'btn--green'}" data-fancheck ${me.checkedIn ? 'disabled' : ''}>${me.checkedIn ? 'Checked in ✓' : `Fan check-in · +${F.intimacy.checkin} intimacy`}</button>
+      <div><span class="eyebrow">Club ranking</span>${top.length ? `<ol class="lb" style="margin-top:10px">${top.slice(0, 10).map(f => `<li><b>${esc(f.name)}</b><span>Lv ${f.level}</span></li>`).join('')}</ol>` : ''}</div>
+      <button class="btn btn--sm btn--red" data-fanleave style="align-self:flex-start">Leave fan club</button>
+      <p class="note">Leaving resets your intimacy in ${esc(name)}'s club.</p>
+    </div>`;
+}
+async function openFanClub(id) {
+  if (!Econ.signedIn()) return openAuth('Sign in to join fan clubs');
+  let data; try { data = await fanClubData(id); } catch (e) { return toast(e.message); }
+  const api = openModal(fanClubHTML(id, data.club, data.me));
+  const tag = () => (data.club ? data.club.tag : X.byId[id] ? X.byId[id].ticker : id);
+  const repaint = async () => {
+    try { data = await fanClubData(id); } catch { return; }
+    api.root.replaceChildren($('.modal-x', api.root)); api.root.insertAdjacentHTML('beforeend', fanClubHTML(id, data.club, data.me)); wire();
+    // the repaint replaced the focused button: focus the next thing to do, or the close button — never Leave
+    ($('[data-fancheck]:not([disabled]), [data-fanjoin]', api.root) || $('.modal-x', api.root)).focus({ preventScroll: true });
+  };
+  const wire = () => {
+    const jb = $('[data-fanjoin]', api.root); if (jb) jb.onclick = async () => {
+      jb.disabled = true;
+      const r = await act(() => actions.fanJoin(id), { from: jb, ok: (x) => `Welcome to the ${tag()} fan club · Fan Lv ${x.fan.level.level}` });
+      if (!r) { jb.disabled = false; return; }
+      burstAt(jb, 30); track('fan_join', { creator: id });
+      if (!API) onFanJoin({ room: id, user: X.ui.meName(), level: lvl(), vip: vipT(), fan: ownFan(id) });
+      setTimeout(repaint, 600);
+    };
+    const cb = $('[data-fancheck]', api.root); if (cb) cb.onclick = async () => {
+      cb.disabled = true;
+      const r = await act(() => actions.fanCheckin(id), { from: cb, ok: (x) => (x.intimacy ? `Fan check-in: +${x.intimacy} intimacy` : 'Fan check-in done · today\'s intimacy cap is already reached') });
+      if (!r) { cb.disabled = false; return; }
+      burstAt(cb, 14); track('fan_checkin', { creator: id });
+      setTimeout(repaint, 500);
+    };
+    const lb = $('[data-fanleave]', api.root); if (lb) lb.onclick = async () => {
+      lb.disabled = true;
+      const r = await act(() => actions.fanLeave(id), { ok: `You left the ${tag()} fan club` });
+      if (r) { track('fan_leave', { creator: id }); api.close(); } else lb.disabled = false;
+    };
+  };
+  wire();
+}
+/** Member page: the club card under Top gifters (API mode). */
+async function renderFanCard(id, side) {
+  if (!side || !API) return;
+  let club; try { club = (await X3API.get('/api/fanclub/' + encodeURIComponent(id))).club; } catch { return; }
+  const mine = S() && S().fans ? S().fans[id] : null;
+  let card = $('#fanCard', side);
+  if (!card) {
+    card = el(`<div class="side-card panel" id="fanCard" data-creator="${esc(id)}"><button class="btn btn--sm btn--primary btn--block" style="margin-top:10px" data-fan></button></div>`);
+    if (side.firstElementChild) side.firstElementChild.after(card); else side.appendChild(card);
+    $('[data-fan]', card).onclick = () => openFanClub(id);
+  }
+  // repaint in place: the button stays the same element, so a window it opened can hand focus back to it
+  [...card.children].forEach(c => { if (!c.matches('[data-fan]')) c.remove(); });
+  $('[data-fan]', card).insertAdjacentHTML('beforebegin', `<h4>Fan club <span>${fmt.num(club.members)} member${club.members === 1 ? '' : 's'}</span></h4>${club.top.length ? `<ol class="lb">${club.top.slice(0, 5).map(f => `<li><b>${esc(f.name)}</b><span>Lv ${f.level}</span></li>`).join('')}</ol>` : '<p class="note">No members yet. Be the first.</p>'}`);
+  $('[data-fan]', card).textContent = mine ? `💗 Fan Lv ${mine.level}` : '💗 Join fan club';
+}
+
+/* =====================================================================
    Member page (API gallery + products + top fans) and account profile
    ===================================================================== */
 async function onMember(id, root) {
@@ -739,6 +1025,7 @@ async function onMember(id, root) {
     const side = $('.member-cols aside', root);
     if (side) side.insertBefore(el(`<div class="side-card panel"><h4>Top gifters <span>7 days</span></h4>${creator.topFans.length ? `<ol class="lb">${creator.topFans.map(f => `<li><b>${esc(f.name)}</b><span>💎 ${fmt.num(f.diamonds)}</span></li>`).join('')}</ol>` : '<p class="note">No gifts yet this week.</p>'}<button class="btn btn--sm btn--primary btn--block" style="margin-top:10px" data-gift>Send a gift</button></div>`), side.firstChild);
     const gb = $('[data-gift]', side); if (gb) gb.onclick = () => openGifts(id);
+    renderFanCard(id, side);
   } catch { if (root.isConnected && jobsHost && $('[data-creator-jobs]', root) === jobsHost && window.X3Jobs) window.X3Jobs.mount(jobsHost, { creatorId: id }); }
 }
 function onAccount(root) {
@@ -988,12 +1275,19 @@ setInterval(() => { $$('[data-cd]').forEach(n => { const ms = +n.dataset.cd - no
    ===================================================================== */
 function refreshViews() {
   const r = document.body.dataset.route;
-  if (r === 'rewards') renderRewards();
+  if (r === 'rewards') {
+    if (!document.querySelector('.scrim')) renderRewards();
+    else { rwDirty = true; const w = $('#rwDm'); if (w && S()) w.textContent = fmt.num(S().diamonds); }   // a window is open: full re-render when it closes; the wallet follows now
+  }
   if (r === 'account') { const a = $('#acctProfile'); if (a) { const root = a.parentElement; a.remove(); onAccount(root); } }
-  paintWatch(); paintFilterSelect();
+  paintWatch(); paintFilterSelect(); paintFanBtn();
+  const fc = $('#fanCard'); if (fc && fc.dataset.creator) renderFanCard(fc.dataset.creator, fc.parentElement);   // member page: count, ranking, label
 }
 function onRoute(r) {
-  if (r.name === 'rewards') renderRewards();
+  if (r.name === 'rewards') {
+    renderRewards();
+    if (API) Econ.refresh().then(() => { paintHUD(); if (document.body.dataset.route === 'rewards') renderRewards(); });
+  }
   if (r.name === 'families') renderFamilies();
   if (r.name === 'clips') renderClips();
   if (r.name === 'videos') renderVideos();
@@ -1007,14 +1301,16 @@ function onRoute(r) {
 function onProfile(id, root, api) {
   const m = X.byId[id]; if (!m) return;
   const body = $('.pm-body', root); if (!body) return;
-  const acts = el(`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--primary btn--sm" data-gift>🎁 Send a gift</button></div>`);
+  const fan = S() && S().fans ? S().fans[id] : null;
+  const acts = el(`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--primary btn--sm" data-gift>🎁 Send a gift</button><button class="btn btn--sm" data-fan>${fan ? `💗 Fan Lv ${fan.level}` : '💗 Join fan club'}</button></div>`);
   const camp = (() => { try { return JSON.parse(localStorage.getItem('x3s:campaign') || '{}'); } catch { return {}; } })();
   const go = Object.entries(m.go || {});
   if (go.length) acts.appendChild(el(`<div class="also" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font:500 11px var(--mono);color:var(--mute)">Also live on ${go.map(([site, g]) => `<a class="sb sb--${site}" style="height:24px;padding:0 9px" href="${g.href}?c=${encodeURIComponent(camp.utm_campaign || '')}&s=${encodeURIComponent(camp.utm_source || '')}" target="_blank" rel="noopener sponsored">${esc(g.name)} ↗</a>`).join('')}</div>`));
   body.insertBefore(acts, $('.tabs', body));
   $('[data-gift]', acts).onclick = () => { api.close(); openGifts(id); };
+  $('[data-fan]', acts).onclick = () => { api.close(); openFanClub(id); };
 }
-window.X3Game = { onProfile, decorate, onStage, onMember, onAccount, onRoute, openGifts, openTopUp, openDaily, openAuth, econ: Econ, actions };
+window.X3Game = { onProfile, decorate, onStage, onMember, onAccount, onRoute, openGifts, openTopUp, openDaily, openAuth, openFanClub, openHourly, econ: Econ, actions };
 Econ.init();
 addEventListener('x3star:session-changed', event => {
   if (!API || !event.detail || !event.detail.user) return;
@@ -1029,6 +1325,13 @@ X.onReady(() => {
   const r = document.body.dataset.route;
   if (r === 'live') { mountPK(); if (X.stage.id) onStage(X.byId[X.stage.id]); }
   onRoute({ name: r });
+});
+// local mode: the rules engine counts chat messages (chat XP, the chat mission, her fan club) — the server does this over the socket
+if (!API) addEventListener('x3star:track', (e) => {
+  const d = e.detail || {}; if (d.evt !== 'chat_send' || !Econ.state) return;
+  const r = E.chatXp(Econ.state, cfg, now(), d.room || null); Econ.save();
+  if (r.levelUps && r.levelUps.length) showLevelUps(r.levelUps);
+  paintHUD();
 });
 // keep HUD current when other tabs change local state
 addEventListener('storage', (e) => { if (!API && e.key === 'x3s:econ') { Econ.init(); paintHUD(); } });
