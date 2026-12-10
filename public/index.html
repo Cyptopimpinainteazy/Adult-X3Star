@@ -8,6 +8,8 @@
 <meta name="RATING" content="RTA-5042-1996-1400-1577-RTA">
 <meta name="description" content="Explore x3STAR live rooms, creator profiles and community features. Find creator applications, industry guides and professional opportunities. Adults 18+.">
 <title>Live cams and creator communities | x3STAR</title>
+<meta name="juicyads-site-verification" content="24918d333f6530707d5358451b376bdd">
+<meta name="Trafficstars" content="94193">
 <!--X3STAR_SEO-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -207,6 +209,12 @@ select.sel option{background:var(--bg-2)}
 .ad{position:relative;z-index:1;margin:40px auto 0;display:grid;place-items:center;border-radius:var(--r);border:1px dashed rgba(255,255,255,.12);background:repeating-linear-gradient(135deg,rgba(255,255,255,.015) 0 12px,transparent 12px 24px);overflow:hidden;color:var(--dim)}
 .ad::before{content:"AD";position:absolute;top:8px;left:10px;font:600 9px var(--mono);letter-spacing:.2em;color:var(--dim);z-index:2}
 .ad--leaderboard{width:min(728px,100% - 40px);height:90px}
+.ad--juicyads{width:min(308px,100% - 32px);height:286px;margin:28px auto}
+.ad--juicyads::before{z-index:3}
+.ad--juicyads ins{display:block;width:308px;height:286px;max-width:100%;position:relative;z-index:2}
+.ad--juicyads-billboard{width:min(908px,calc(100% - 32px));height:258px;margin:52px auto}
+.ad--juicyads-billboard::before{z-index:3}
+.ad--juicyads-billboard ins{display:block;width:908px;height:258px;max-width:100%;position:relative;z-index:2}
 .ad--sidebar{width:300px;height:600px;margin:0;position:sticky;top:calc(var(--nav-h) + 24px)}
 .ad--footer{width:min(970px,100% - 40px);height:250px;margin-top:100px}
 .house{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;height:100%;padding:0 26px 0 40px;animation:fadeIn .6s var(--ease)}
@@ -248,13 +256,28 @@ select.sel option{background:var(--bg-2)}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
 .pcard{position:relative;border-radius:var(--r-lg);background:var(--bg-1);border:1px solid var(--line);overflow:hidden;transition:transform .45s var(--ease-out),box-shadow .45s var(--ease-out),border-color .3s}
 .pcard:hover{transform:translateY(-8px) scale(1.015);border-color:rgba(255,45,135,.5);box-shadow:0 0 0 1px rgba(255,45,135,.25),0 30px 70px -20px rgba(255,45,135,.5),0 0 60px -20px rgba(196,29,255,.5)}
-.pmedia{position:relative;aspect-ratio:3/4;overflow:hidden;cursor:pointer;background:#000}
-.pmedia img,.pmedia video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.pmedia video{opacity:0;transition:opacity .5s var(--ease)}
-.pcard.playing .pmedia video{opacity:1}
-.pmedia img{transition:transform 1.2s var(--ease-out)}
-.pcard:hover .pmedia img{transform:scale(1.06)}
-.pmedia::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,transparent 28%,transparent 50%,rgba(10,10,10,.92) 100%);pointer-events:none}
+.pmedia{position:relative;aspect-ratio:3/4;overflow:hidden;cursor:pointer;background:#000;perspective:1100px;isolation:isolate}
+.pmedia-flip{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .72s cubic-bezier(.2,.72,.18,1)}
+.pcard.is-flipped .pmedia-flip,.pcard.is-previewing .pmedia-flip,.pcard.is-preview-loading .pmedia-flip,.pcard.is-preview-ready .pmedia-flip{transform:rotateY(180deg)}
+.pmedia-front,.pmedia-back{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.pmedia-front{background:#080609}
+.pmedia-front>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease-out)}
+.pcard:hover .pmedia-front>img{transform:scale(1.045)}
+.pmedia-front::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.36),transparent 25%,rgba(0,0,0,.08) 42%,rgba(10,10,10,.9) 100%);pointer-events:none}
+.pmedia-back{transform:rotateY(180deg);background:#050405;display:grid;place-items:center}
+.pmedia-back video,.pmedia-back iframe{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0;background:#000}
+.pmedia-back .preview-empty{padding:24px;text-align:center;color:var(--mute);font-size:12px}
+.pmedia-back [data-preview-stage]{position:absolute;inset:0}
+.pmedia-back [data-preview-stage] iframe{width:100%;height:100%}
+.pmedia-back [data-preview-status]{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;padding:6px 9px;border-radius:9px;background:rgba(0,0,0,.68);font-size:10px;color:#fff}
+.pmedia>[data-preview-toggle],.pmedia>[data-clip-toggle]{position:absolute;top:58px;right:12px;z-index:8;padding:7px 10px;border-radius:999px;background:rgba(0,0,0,.78);border:1px solid rgba(255,255,255,.24);font-size:10px}
+.pmedia .coin-overlay{position:absolute;left:14px;right:14px;bottom:76px;z-index:3;padding:10px 12px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(8,7,10,.68);backdrop-filter:blur(12px);display:grid;grid-template-columns:1fr 112px;align-items:center;gap:10px;pointer-events:none}
+.coin-overlay .coin-symbol{font:600 11px var(--mono);color:var(--pink-2);letter-spacing:.08em}
+.coin-overlay .coin-price{font:600 15px var(--mono);display:block;margin-top:3px}
+.coin-overlay .coin-change{font:500 10px var(--mono)}
+.coin-overlay .spark{width:100%;height:38px}
+.coin-overlay .spark path.line{stroke-width:2}
+.pmedia .top{z-index:4}.pmedia .bottom{z-index:4}
 .pmedia .top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;z-index:2}
 .viewers{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);font:500 11px var(--mono)}
 .pmedia .live-ov{position:absolute;inset:0;display:grid;place-items:center;z-index:2;opacity:0;transition:opacity .4s}
@@ -917,6 +940,10 @@ body:not([data-route="blog"]) .blog-cats{display:none}
   .perks{grid-template-columns:repeat(2,1fr)}
   .tiers{grid-template-columns:repeat(2,1fr)}
 }
+@media (max-width:940px){
+  .ad--juicyads-billboard{display:none}
+}
+@media (prefers-reduced-motion:reduce){.pmedia-flip{transition:none}.pcard:hover .pmedia-front>img{transform:none}}
 @media (max-width:1020px){
   .stage,.niche-deep,.term,.earn-grid,.calc{grid-template-columns:1fr}
   .calc-in{border-right:0;border-bottom:1px solid var(--line)}
@@ -965,6 +992,7 @@ body:not([data-route="blog"]) .blog-cats{display:none}
   .nav-links a{padding:9px 9px;font-size:13px}
   .profiles-layout{grid-template-columns:1fr}
   .ad--sidebar{position:relative;top:0;width:300px;height:250px;margin:10px auto 0}
+  .ad--juicyads{width:min(308px,100% - 32px);height:286px;margin:24px auto}
   .prod-grid,.price-grid{grid-template-columns:repeat(2,1fr)}
   .member-cols{grid-template-columns:1fr}
 }
@@ -1157,6 +1185,15 @@ body:not([data-route="blog"]) .blog-cats{display:none}
   </section>
 
 
+  <!-- JuicyAds 308x286 rectangle: in-feed placement after the niche content, not above the main content. -->
+  <aside class="ad ad--juicyads" data-routes="home live profiles niches exchange" aria-label="Advertisement">
+    <!-- JuicyAds v3.0 -->
+    <script type="text/javascript" data-cfasync="false" async src="https://poweredby.jads.co/js/jads.js"></script>
+    <ins id="1138287" data-width="308" data-height="286"></ins>
+    <script type="text/javascript" data-cfasync="false" async>(adsbyjuicy = window.adsbyjuicy || []).push({'adzone':1138287});</script>
+    <!--JuicyAds END-->
+  </aside>
+
   <!-- ================= NICHES: DEEP DIVE ================= -->
   <section class="section" id="sec-niche-deep" data-routes="niches" aria-labelledby="h-nd">
     <div class="wrap">
@@ -1197,6 +1234,12 @@ body:not([data-route="blog"]) .blog-cats{display:none}
       </div>
     </div>
   </section>
+
+  <!-- JuicyAds 908x258 billboard: mid-feed placement; hidden on narrow screens to prevent horizontal overflow. -->
+  <aside class="ad ad--juicyads-billboard" data-routes="home live profiles niches" aria-label="Advertisement">
+    <ins id="1138294" data-width="908" data-height="258"></ins>
+    <script type="text/javascript" data-cfasync="false" async>(adsbyjuicy = window.adsbyjuicy || []).push({'adzone':1138294});</script>
+  </aside>
 
 
   <!-- ================= PROFILES: TAGS + OFFLINE ================= -->
@@ -1657,7 +1700,7 @@ const DEFAULT_MODELS = [
   { id: 'scarlett', name: 'Scarlett Rae',   ticker: 'SCAR', niche: 'Femdom',        tags: ['Heels', 'Findom', 'Roleplay'],        viewers: 1430, price: 0.1240, hues: ['#ff2d55', '#200008'], vhue: -40, sites: ['CB', 'SC', 'X3'], joined: 30, bio: 'Expensive taste, zero patience. Tribute leaderboard resets at midnight.' },
   { id: 'jade',     name: 'Jade Ember',     ticker: 'JADE', niche: 'BigBoobs',      tags: ['Redhead', 'Yoga', 'Toys'],            viewers: 2650, price: 0.0474, hues: ['#ff5a3c', '#3a0a14'], vhue: -20, sites: ['CB', 'SC', 'BC', 'X3'], joined: 6, bio: 'Morning yoga, evening shows. Fire-red hair and the most generous goal board on the floor.' }
 ];
-const toModel = (c) => ({ id: c.id, name: c.name, ticker: c.ticker, niche: c.niche, tags: c.tags && c.tags.length ? c.tags : [c.niche], viewers: c.viewers || 120, price: c.price || 0.02, hues: c.hues || ['#ff2d87', '#7a2cff'], vhue: c.vhue || 0, sites: c.sites || ['X3'], joined: c.joined || 1, bio: c.bio || '', avatar: c.avatar, cover: c.cover, video: c.video, go: c.go || {}, back: c.back || '', live: c.live !== false });
+const toModel = (c) => ({ id: c.id, name: c.name, ticker: c.ticker, niche: c.niche, tags: c.tags && c.tags.length ? c.tags : [c.niche], viewers: c.viewers || 120, price: c.price || 0.02, hues: c.hues || ['#ff2d87', '#7a2cff'], vhue: c.vhue || 0, sites: c.sites || ['X3'], joined: c.joined || 1, bio: c.bio || '', avatar: c.avatar, cover: c.cover, video: c.video, go: c.go || {}, back: c.back || '', live: c.live !== false, demo: !!c.demo, previewUrl: c.previewUrl || null });
 const MODELS = BOOT && BOOT.api ? ((BOOT.creators && BOOT.creators.length ? BOOT.creators : BOOT.offline || []).map(toModel)) : DEFAULT_MODELS;
 if (!MODELS.length) MODELS.push(...DEFAULT_MODELS);
 const byId = Object.fromEntries([...((BOOT && BOOT.offline) || []).map(toModel), ...MODELS].map(m => [m.id, m]));
@@ -2082,14 +2125,14 @@ const partnersFor = (slot) => Object.entries(PARTNERS).filter(([, p]) => p.slot 
 function renderPartners() {
   const foot = partnersFor('footer'), box = $('#footPartners');
   if (box && foot.length) {
-    $('ul', box).innerHTML = foot.map(([k, p]) => `<li><a href="${esc(partnerHref(p))}" target="_blank" rel="sponsored noopener" data-partner="${esc(k)}">${esc(p.label)} ↗</a></li>`).join('');
+    $('ul', box).innerHTML = foot.map(([k, p]) => `<li><a href="${esc(partnerHref(p))}" target="_blank" rel="sponsored noopener" data-partner="${esc(k)}" data-juicyads-interstitial>${esc(p.label)} ↗</a></li>`).join('');
     const names = [...new Set(foot.map(([, p]) => p.siteName || p.site).filter(Boolean))];
     $('#footPartnerHead').textContent = foot.every(([, p]) => (p.kind || 'cam') === 'cam') ? 'More live cams' : 'Partners';
     $('#footPartnerNames').textContent = 'Partner links' + (names.length ? ' · ' + names.join(', ') : '');
     box.hidden = false;
   }
   const ap = partnersFor('apply')[0], apEl = $('#applyPartner');
-  if (ap && apEl) { apEl.innerHTML = `Already streaming? Add another stage: <a href="${esc(partnerHref(ap[1]))}" target="_blank" rel="sponsored noopener" data-partner="${esc(ap[0])}">${esc(ap[1].label)} ↗</a>`; apEl.hidden = false; }
+  if (ap && apEl) { apEl.innerHTML = `Already streaming? Add another stage: <a href="${esc(partnerHref(ap[1]))}" target="_blank" rel="sponsored noopener" data-partner="${esc(ap[0])}" data-juicyads-interstitial>${esc(ap[1].label)} ↗</a>`; apEl.hidden = false; }
   document.addEventListener('click', (e) => { const a = e.target.closest('[data-partner]'); if (a) track('partner_click', { placement: a.dataset.partner }); });
 }
 function renderAd(slot) {
@@ -2098,7 +2141,7 @@ function renderAd(slot) {
   let i = 0;
   const paint = () => {
     const { t, s, href, key } = list[i++ % list.length];
-    const ext = href ? ` target="_blank" rel="sponsored noopener" data-partner="${esc(key)}"` : '';
+    const ext = href ? ` target="_blank" rel="sponsored noopener" data-partner="${esc(key)}" data-juicyads-interstitial` : '';
     slot.innerHTML = `<a href="${href ? esc(href) : '#earn'}"${ext} class="house ${size === '300x600' ? 'house--v' : ''}" data-ad="${esc(slot.dataset.adSlot)}"><div>${href ? '<span class="tag-partner">Partner</span>' : ''}<b>${t}</b><small>${esc(s)}</small></div>${size === '300x600' ? '' : `<span class="btn btn--sm btn--primary">${href ? 'Watch free' : 'Learn more'}</span>`}</a>`;
     track('ad_impression', { slot: slot.dataset.adSlot, creative: t.replace(/<[^>]+>/g, ' '), partner: key || null });
   };
@@ -2216,16 +2259,30 @@ function renderProfiles() {
   $$('#nicheChips .chip').forEach(c => c.onclick = () => { state.niche = c.dataset.n; syncChips(); filterProfiles(); track('filter_niche', { niche: state.niche }); });
   syncChips();
   const grid = $('#pgrid');
-  grid.innerHTML = MODELS.map(m => `
-    <article class="pcard reveal" data-id="${m.id}">
+  grid.innerHTML = MODELS.map(m => {
+    const providerPreview = !!m.previewUrl;
+    const clipPreview = !providerPreview && !!(CONFIG.media[m.id] && CONFIG.media[m.id].video);
+    const hasPreview = providerPreview || clipPreview;
+    return `
+    <article class="pcard reveal" data-id="${esc(m.id)}" ${providerPreview ? `data-talent-card data-creator-name="${esc(m.name)}" data-preview-url="${esc(m.previewUrl)}"` : ''}>
       <div class="pmedia" role="button" tabindex="0" aria-label="Open ${esc(m.name)}">
-        <img src="${poster(m)}" alt="" loading="lazy">
-        <video muted loop playsinline preload="none" style="${videoFilter(m)}" data-src="${videoSrc(m) ? 'y' : ''}"></video>
-        <div class="top"><span class="pill-live">LIVE</span><span class="viewers num"><svg class="icon" style="width:12px;height:12px"><use href="#i-eye"/></svg><span data-viewers="${m.id}">${fmt.num(m.viewers)}</span></span></div>
-        <div class="live-ov"><span>LIVE</span></div>
-        <div class="bottom"><div class="pname">${esc(m.name)}<svg class="verified" aria-label="Verified 18+"><use href="#i-check"/></svg></div><div class="psites">${siteBadges(m)}</div></div>
+        <div class="pmedia-flip">
+          <div class="pmedia-front">
+            <img src="${poster(m)}" alt="${esc(m.name)} profile photo" loading="lazy">
+            <div class="top"><span class="pill-live">${m.live ? 'LIVE' : 'OFFLINE'}</span><span class="viewers num"><svg class="icon" style="width:12px;height:12px"><use href="#i-eye"/></svg><span data-viewers="${esc(m.id)}">${fmt.num(m.viewers)}</span></span></div>
+            <div class="bottom"><div class="pname">${esc(m.name)}<svg class="verified" aria-label="Verified 18+"><use href="#i-check"/></svg></div><div class="psites">${siteBadges(m)}</div></div>
+            <div class="coin-overlay"><div><span class="coin-symbol">$${esc(m.ticker)}</span><span class="coin-price" data-coin="${esc(m.id)}" data-field="price"></span><span class="coin-change" data-coin="${esc(m.id)}" data-field="chg"></span></div>${sparkSVG(m.id, { w: 112, h: 38 })}</div>
+          </div>
+          <div class="pmedia-back">
+            ${clipPreview ? `<video muted loop playsinline preload="none" data-clip-preview data-src="${esc(videoSrc(m))}"></video>` : ''}
+            ${providerPreview ? `<div data-preview-stage hidden></div><a data-preview-room hidden target="_blank" rel="sponsored noopener noreferrer"></a><p data-preview-status role="status" aria-live="polite">Hover or tap Preview live to check the linked room.</p>` : ''}
+            ${!hasPreview ? '<div class="preview-empty">No approved preview available yet.</div>' : ''}
+
+          </div>
+        </div>
+        ${providerPreview ? '<button type="button" data-preview-toggle hidden>Preview live</button>' : ''}
+        ${clipPreview ? '<button type="button" data-clip-toggle>Preview clip</button>' : ''}
       </div>
-      <div class="coinrow"><div><div class="sym">$${m.ticker}</div><div><span class="px" data-coin="${m.id}" data-field="price"></span> <span class="chg" data-coin="${m.id}" data-field="chg"></span></div></div>${sparkSVG(m.id, { w: 84, h: 26 })}</div>
       <div class="ptags">${m.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}<span class="tag" style="color:var(--pink-2)">${esc(m.niche)}</span></div>
       <div class="pactions">
         <button class="act ${state.starred.has(m.id) ? 'on' : ''}" data-act="star" aria-pressed="${state.starred.has(m.id)}"><svg class="icon"><use href="#i-star"/></svg>Star<span class="n" data-stars></span></button>
@@ -2233,22 +2290,28 @@ function renderProfiles() {
         <button class="act" data-act="comment"><svg class="icon"><use href="#i-comment"/></svg>Comment</button>
         <button class="act" data-act="dm"><svg class="icon"><use href="#i-dm"/></svg>DM</button>
       </div>
-    </article>`).join('') + '<div class="empty" id="pEmpty" hidden>No creators match these filters. <button class="btn btn--sm" id="pReset" style="margin-left:10px">Reset</button></div>';
+    </article>`;
+  }).join('') + '<div class="empty" id="pEmpty" hidden>No creators match these filters. <button class="btn btn--sm" id="pReset" style="margin-left:10px">Reset</button></div>';
   const stars = {}; MODELS.forEach(m => stars[m.id] = Math.round(m.viewers * rand(.4, .9)) + (state.starred.has(m.id) ? 1 : 0));
   $$('.pcard', grid).forEach(card => {
-    const id = card.dataset.id, m = byId[id], v = $('video', card), media = $('.pmedia', card);
+    const id = card.dataset.id, m = byId[id], v = $('[data-clip-preview]', card), media = $('.pmedia', card);
     $('[data-stars]', card).textContent = fmt.k(stars[id]);
-    const play = () => {
-      if (!v.dataset.src) return;
-      if (!v.src) { v.src = videoSrc(m); v.currentTime = rand(0, 6); }
-      const p = v.play(); card.classList.add('playing'); p && p.catch(() => card.classList.remove('playing'));
+    const playClip = () => {
+      if (!v || !v.dataset.src) return;
+      if (!v.src) v.src = v.dataset.src;
+      card.classList.add('is-flipped');
+      v.play().catch(() => card.classList.remove('is-flipped'));
     };
-    const pause = () => { v.pause(); card.classList.remove('playing'); };
-    card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') play(); });
-    card.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') pause(); });
-    media.addEventListener('click', () => openProfile(id));
+    const pauseClip = () => { if (v) v.pause(); card.classList.remove('is-flipped'); };
+    if (v) {
+      card.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && !reduceMotion) playClip(); });
+      card.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') pauseClip(); });
+      card.addEventListener('focusin', playClip); card.addEventListener('focusout', e => { if (!card.contains(e.relatedTarget)) pauseClip(); });
+      const clipToggle = $('[data-clip-toggle]', card);
+      if (clipToggle) clipToggle.addEventListener('click', e => { e.stopPropagation(); if (card.classList.contains('is-flipped')) pauseClip(); else playClip(); });
+    }
+    media.addEventListener('click', e => { if (e.target.closest('[data-preview-toggle],[data-preview-room]')) return; openProfile(id); });
     media.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProfile(id); } });
-    media.addEventListener('focus', play); media.addEventListener('blur', pause);
     $$('.act', card).forEach(b => b.onclick = (e) => {
       const a = b.dataset.act;
       if (a === 'star') {
@@ -2261,11 +2324,7 @@ function renderProfiles() {
     });
   });
   $('#pReset').onclick = resetFilters;
-  // touch: tap-to-preview via IntersectionObserver autoplay of the most-centered card on small screens
-  if (matchMedia('(hover: none)').matches) {
-    const io = new IntersectionObserver(es => es.forEach(e => { const c = e.target, v = $('video', c), m = byId[c.dataset.id]; if (e.intersectionRatio > .75) { if (!v.src && v.dataset.src) v.src = videoSrc(m); v.play().then(() => c.classList.add('playing')).catch(() => {}); } else { v.pause(); c.classList.remove('playing'); } }), { threshold: [0, .75, 1] });
-    $$('.pcard', grid).forEach(c => io.observe(c));
-  }
+  // Touch users use the explicit preview button; no automatic video loads while scrolling.
   bindCoins(grid);
   filterProfiles();
 }
@@ -3566,7 +3625,7 @@ const LEGAL = {
   privacy: { title: 'Privacy Policy', body: [
     ['What we collect', 'Wallet address, on-platform activity (tips, trades, purchases, messages), device and browser data, and campaign parameters (utm_source, utm_medium, utm_campaign, utm_content, utm_term, ref) from the link you arrived on.'],
     ['How we use it', 'To run the service, attribute marketing campaigns, prevent fraud, and pay creators and referrers.'],
-    ['Sharing', 'Shipping details go only to the fulfilling partner. We do not sell personal data. No third-party advertising pixels are loaded.'],
+    ['Sharing and advertising', 'Shipping details go only to the fulfilling partner. We do not sell personal data. We may load third-party advertising content, including JuicyAds. When an ad loads, the advertising provider may receive technical information such as your IP address, browser and device data, the page URL, and ad interaction data under its own privacy policy. We do not control third-party advertising providers’ data practices.'],
     ['Your choices', 'You can go anonymous on leaderboards, clear local data from Account settings, and request access or deletion by contacting us.'],
     ['Retention', 'Describe how long each category of data is kept and why.']] },
   '2257': { title: '18 U.S.C. § 2257 Statement', body: [
@@ -3698,6 +3757,12 @@ window.X3STAR = { onReady: (fn) => (booted ? fn() : readyFns.push(fn)), ui: { $,
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 </script>
+<!-- JuicyAds Float Ad: zone 1138291. The vendor script creates its own dismissible floating iframe. -->
+<script type="text/javascript">juicy_adzone = '1138291';</script>
+<script type="text/javascript" src="https://poweredby.jads.co/js/jfc.js" charset="utf-8"></script>
+<!-- JuicyAds Native Interstitials v1.0: only sponsored partner links are eligible. -->
+<script defer type="text/javascript" data-id="juicyads-native-ads" data-ad-zone="1138289" data-targets="a[data-juicyads-interstitial]" src="https://js.juicyads.com/juicyads.native-ads.min.js"></script>
+<script src="assets/talent-previews.js"></script>
 <script src="assets/game.js"></script>
 </body>
 </html>
