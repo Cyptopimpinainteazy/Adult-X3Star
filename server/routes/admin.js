@@ -337,6 +337,14 @@ r.get('/traffic', (req, res) => {
   });
 });
 
+/* ---------- page views (first-party hit counter) ---------- */
+r.get('/pageviews', (req, res) => {
+  const days = intIn(req.query.days ?? 30, 'days', 1, 365);
+  const page = str(req.query.path, 'path', 0, 200);
+  if (page && !page.startsWith('/')) throw bad('path must start with /');
+  res.json(require('../pageviews').stats({ days, page }));
+});
+
 /* ---------- ledger + audit ---------- */
 r.get('/ledger', (_req, res) => {
   res.json({

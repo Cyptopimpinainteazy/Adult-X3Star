@@ -35,6 +35,9 @@ app.use('/api/admin/partner-videos/import', express.json({ limit: '5mb' }));
 app.use(/^\/api\/admin\/affiliates\/[A-Za-z0-9]+\/stats\/import$/, express.json({ limit: '2mb' }));
 app.use(express.json({ limit: '256kb' }));
 app.use(A.attachUser);
+/* page-view counter: logs each page served (shown in Admin → Page views) */
+const PV = require('./pageviews');
+app.use(PV.middleware);
 
 /* CSRF guard: state-changing API calls must be same-origin JSON or multipart from our pages */
 app.use('/api', (req, res, next) => {
@@ -236,6 +239,7 @@ app.use((err, req, res, _next) => {
 function start(port = cfg.PORT, host = cfg.HOST) {
   seed();
   require('./affiliates').ensureDefaults();
+  PV.startPruning();
   const feed = require('./feeds').importDirIfEmpty(path.join(__dirname, '..', 'seed', 'partner-feeds'));
   if (feed) console.log(`Imported partner videos: ${feed.added} added, ${feed.skipped} skipped`);
   const server = http.createServer(app);

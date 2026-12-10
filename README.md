@@ -104,6 +104,11 @@ See [`.env.example`](.env.example). The important ones:
 | `COOKIE_SECURE`, `TRUST_PROXY` | prod: on | Set behind a TLS-terminating proxy |
 | `DATA_DIR` | `./data` | SQLite database + uploads. **Back this up.** |
 | `WS_ALLOWED_ORIGINS` | empty | Additional exact browser origins for WebSocket connections on `/ws`; comma-separated, at most eight origins and 2048 characters. |
+| `PAGEVIEW_RETENTION_DAYS` | `400` | Days of page-view history kept for **Admin → Page views** (minimum 30); older rows are pruned daily |
+
+### Page views
+
+Every page the server sends (home, `/casting`, `/jobs`, `/network`, `/blog`, the guide and so on) is counted on the server once the response finishes, and shown in **Admin → Page views**: views and unique visitors per day, top pages (click one for its own numbers), where visitors come from, devices, `utm_*` / `c`·`s` campaign tags and the latest visits. There is no tracking script and no cookie. A visitor is a salted hash of IP + user agent (`CLICK_SALT`), so raw IPs are never stored. Crawlers are counted separately and kept out of the visitor numbers, as are signed-in admins, assets, API calls, redirects, errors and the Admin/Studio dashboards. Country appears only when the site is behind Cloudflare (`CF-IPCountry`). Run with `TRUST_PROXY=1` behind Caddy/nginx or every visitor shares the proxy's IP.
 
 All economy values (prices, odds, rewards, payout rates, affiliate links) are edited live in **Admin → Economy**.
 
