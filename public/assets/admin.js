@@ -22,14 +22,14 @@ async function refreshCounts() {
   try { const o = await X3API.get('/api/admin/overview'); Q = o.queues; ['applications', 'uploads', 'payouts', 'reports'].forEach(k => { const n = $(`[data-cnt="${k}"]`); if (n) { n.textContent = Q[k] || ''; n.hidden = !Q[k]; } }); return o; } catch { return null; }
 }
 function shell() {
-  const nav = [['overview', 'Overview'], ['applications', 'Applications', 'applications'], ['users', 'Users'], ['creators', 'Creators'], ['employer-jobs', 'Employer directory'], ['moderation', 'Moderation', 'uploads'], ['payouts', 'Payouts', 'payouts'], ['reports', 'Reports', 'reports'], ['affiliates', 'Affiliates'], ['pageviews', 'Page views'], ['traffic', 'Traffic'], ['partners', 'Partners'], ['economy', 'Economy'], ['ledger', 'Ledger'], ['audit', 'Audit log']];
+  const nav = [['overview', 'Overview'], ['applications', 'Applications', 'applications'], ['users', 'Users'], ['creators', 'Creators'], ['employer-jobs', 'Employer directory'], ['moderation', 'Moderation', 'uploads'], ['payouts', 'Payouts', 'payouts'], ['reports', 'Reports', 'reports'], ['affiliates', 'Affiliates'], ['pageviews', 'Page views'], ['growth', 'Growth'], ['traffic', 'Traffic'], ['partners', 'Partners'], ['economy', 'Economy'], ['ledger', 'Ledger'], ['audit', 'Audit log']];
   app.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand">x3<span>STAR</span><small>Admin</small></div>
     ${nav.map(([k, l, c]) => `<a class="nav" href="#${k}" data-v="${k}">${l}${c ? `<span class="cnt" data-cnt="${c}" hidden></span>` : ''}</a>`).join('')}
     <div class="foot"><span>${esc(me.name)} · admin</span><a href="/" target="_blank" rel="noopener">Open fan app ↗</a><a href="/studio" target="_blank" rel="noopener">Creator Studio ↗</a><button class="btn sm" id="out">Sign out</button></div></aside>
     <button class="btn burger" id="burger" aria-label="Menu">☰</button><main class="main" id="main"></main></div>`;
   $('#out').onclick = async () => { await X3API.post('/api/auth/logout'); location.href = '/'; };
   $('#burger').onclick = () => $('#side').classList.toggle('open');
-  router({ overview, applications, users, creators, 'employer-jobs': employerDirectory, moderation, payouts, reports, affiliates, pageviews, traffic, partners, economy, ledger, audit }, 'overview');
+  router({ overview, applications, users, creators, 'employer-jobs': employerDirectory, moderation, payouts, reports, affiliates, pageviews, growth, traffic, partners, economy, ledger, audit }, 'overview');
   refreshCounts(); setInterval(refreshCounts, 30000);
 }
 const main = () => $('#main');
@@ -292,6 +292,112 @@ async function pageviews() {
   $('#pvRf').onclick = pageviews;
   const allBtn = $('#pvAll'); if (allBtn) allBtn.onclick = () => { pvPath = ''; pageviews(); };
   $$('[data-pv]').forEach(b => b.onclick = () => { pvPath = b.dataset.pv; pageviews(); });
+}
+
+/* ---------------- growth: subscribers · content refresh · distribution · repurpose ---------------- */
+let grTab = 'subscribers', grList = '', grSlug = '', grReq = 0;
+const GR_CHANNEL = { canonical: 'Canonical (no tags)', reddit: 'Reddit', x: 'X', telegram: 'Telegram', discord: 'Discord', forum: 'Forum', newsletter: 'Newsletter', directory: 'Directory listing', guest_post: 'Guest post', podcast: 'Podcast', video: 'Video', other: 'Other' };
+const grCopy = (text) => navigator.clipboard ? navigator.clipboard.writeText(text).then(() => toast('Copied', 'ok'), () => toast('Copy failed — select the text instead', 'err')) : toast('Clipboard unavailable — select the text instead', 'err');
+async function growth() {
+  const req = ++grReq;
+  const still = () => req === grReq && (location.hash || '').replace(/^#/, '') === 'growth';
+  const top = head('Growth', 'Owned audience, content that needs a refresh, where you posted it and what came back. Built on the same server-side page views: no tracking scripts.') +
+    tabs('grTabs', [['subscribers', 'Subscribers'], ['content', 'Content refresh'], ['distribution', 'Distribution'], ['repurpose', 'Repurpose']], grTab);
+  main().innerHTML = top + '<div class="panel pad dim">Loading…</div>';
+  const wire = () => wireTabs('grTabs', (t) => { grTab = t; growth(); });
+  wire();
+  if (grTab === 'subscribers') {
+    const d = await X3API.get('/api/admin/growth/subscribers' + (grList ? '?list=' + encodeURIComponent(grList) : ''));
+    if (!still()) return;
+    const day = (i) => new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(5, 10);
+    main().innerHTML = top + `
+      <div class="grid g3">${d.lists.map(l => `<div class="panel kpi"><small>${esc(l.label)}</small><b>${fmt.num(l.active)}</b><span>${fmt.num(l.unsubscribed)} unsubscribed</span></div>`).join('')}
+        <div class="panel kpi"><small>New signups · 30d</small><b>${fmt.num(d.series.reduce((a, b) => a + b, 0))}</b><span>${fmt.num(d.series[29])} today</span></div></div>
+      <div class="grid g2" style="margin-top:16px"><div class="panel pad"><h3 class="t">Signups per day <small>30d</small></h3>${bars(d.series, (v, i) => `${day(i)} · ${v}`, 'green')}</div>
+        <div class="panel pad"><h3 class="t">Export for your email service</h3><p class="note">CSV of active subscribers with consent time, consent wording, signup page, UTM tags and a working unsubscribe link for each row. Many mainstream email services do not accept adult businesses: check the provider's acceptable-use policy before you import.</p>
+          <div class="row" style="margin-top:12px">${['', ...d.lists.map(l => l.id)].map(id => `<a class="btn sm" href="/api/admin/growth/subscribers.csv${id ? '?list=' + id : ''}" download>Download ${id || 'all'} CSV</a>`).join('')}</div></div></div>
+      <div class="grid g2" style="margin-top:16px"><div class="panel pad"><h3 class="t">Signup pages</h3><ul class="list">${d.bySource.map(x => `<li><span class="mono">${esc(x.page)}</span><b>${fmt.num(x.n)}</b></li>`).join('') || '<li class="dim">No signups yet</li>'}</ul></div>
+        <div class="panel pad"><h3 class="t">Signup campaigns <small>utm_source · utm_campaign</small></h3><ul class="list">${d.byCampaign.map(x => `<li><span>${esc(x.source || '(none)')} <span class="dim">· ${esc(x.campaign || '(none)')}</span></span><b>${fmt.num(x.n)}</b></li>`).join('') || '<li class="dim">No tagged signups yet</li>'}</ul></div></div>
+      <div class="row" style="justify-content:space-between;margin:22px 0 10px"><h3 class="t" style="margin:0">Latest subscribers</h3>${tabs('grLists', [['', 'All lists'], ...d.lists.map(l => [l.id, l.id])], grList)}</div>
+      <div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>Email</th><th>List</th><th>Status</th><th>Signup page</th><th>Source</th><th>Consented</th><th></th></tr></thead><tbody>${d.rows.map(r => `<tr><td class="mono">${esc(r.email)}</td><td>${esc(r.list)}</td><td><span class="tag ${r.status === 'active' ? 'approved' : ''}">${esc(r.status)}</span></td><td class="mono dim">${esc(r.source_path || '—')}</td><td>${esc([r.utm_source, r.utm_campaign].filter(Boolean).join(' · ') || '—')}</td><td class="dim">${fmt.date(r.consent_at)}</td>
+        <td class="r"><button class="btn sm red" data-grdel="${r.id}" data-email="${esc(r.email)}">Erase</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No subscribers yet. Signup boxes are on journal articles, topic guides, the journal index and casting pages.</td></tr>'}</tbody></table></div>`;
+    wire();
+    wireTabs('grLists', (l) => { grList = l; growth(); });
+    $$('[data-grdel]').forEach(b => b.onclick = async () => {
+      if (!await confirmBox('Erase subscriber?', `Permanently delete ${b.dataset.email} and its consent record. Use this for erasure requests; for an ordinary opt-out, the unsubscribe link keeps a record that they opted out.`, 'Erase', true)) return;
+      await guard(() => X3API.del('/api/admin/growth/subscribers/' + b.dataset.grdel), 'Erased'); growth();
+    });
+    return;
+  }
+  if (grTab === 'content') {
+    const d = await X3API.get('/api/admin/growth/content?days=90');
+    if (!still()) return;
+    const label = { due: 'Refresh due', soon: 'Refresh soon', fresh: 'Fresh' }, cls = { due: 'rejected', soon: 'pending', fresh: 'approved' };
+    main().innerHTML = top + `
+      <div class="grid g4">${[['Refresh due', d.counts.due, `updated ${d.refreshDueDays}+ days ago`], ['Refresh soon', d.counts.soon, `updated ${d.refreshSoonDays}+ days ago`], ['Fresh', d.counts.fresh, 'recently updated'], ['No views · 90d', d.zeroViews, 'promote, merge or improve']].map(([k, v, sub]) => `<div class="panel kpi"><small>${k}</small><b>${fmt.num(v)}</b><span>${sub}</span></div>`).join('')}</div>
+      <p class="note" style="margin:14px 0">Order: refresh status, then priority = human views in the last 90 days × how overdue the page is. Refresh the top rows first: add new facts and links, then change the article's <span class="mono">updated</span> date in <span class="mono">server/content</span> only when the content really changed.</p>
+      <div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>Article</th><th>Audience</th><th>Status</th><th>Updated</th><th class="r">Views · 90d</th><th class="r">Visitors</th><th class="r">Priority</th><th></th></tr></thead><tbody>${d.articles.map(a => `<tr><td><b>${esc(a.title)}</b><div class="note mono">${esc(a.path)}</div></td><td>${esc(a.audience)}</td><td><span class="tag ${cls[a.status]}">${label[a.status]}</span></td><td class="dim">${esc(a.updated)} <span class="note">· ${a.ageDays}d</span></td><td class="r num">${fmt.num(a.views)}</td><td class="r num">${fmt.num(a.visitors)}</td><td class="r num">${a.priority}</td>
+        <td class="r"><div class="row" style="justify-content:flex-end"><button class="btn sm" data-grkit="${esc(a.slug)}">Repurpose</button><a class="btn sm" href="${esc(a.path)}" target="_blank" rel="noopener" aria-label="Open ${esc(a.path)}">↗</a></div></td></tr>`).join('')}</tbody></table></div>`;
+    wire();
+    $$('[data-grkit]').forEach(b => b.onclick = () => { grSlug = b.dataset.grkit; grTab = 'repurpose'; growth(); });
+    return;
+  }
+  if (grTab === 'distribution') {
+    const [d, c] = await Promise.all([X3API.get('/api/admin/growth/distribution'), X3API.get('/api/admin/growth/content?days=90')]);
+    if (!still()) return;
+    const pct = d.target ? Math.min(100, Math.round(d.thisWeek / d.target * 100)) : 100;
+    main().innerHTML = top + `
+      <div class="grid g3"><div class="panel kpi ${d.thisWeek < d.target ? 'alert' : ''}"><small>This week</small><b>${fmt.num(d.thisWeek)} / ${fmt.num(d.target)}</b><span>${pct}% of weekly target</span></div>
+        <div class="panel kpi"><small>Posts logged</small><b>${fmt.num(d.posts.length)}</b><span>last 200 shown</span></div>
+        <div class="panel kpi"><small>Attributed views</small><b>${fmt.num(d.byChannel.reduce((a, x) => a + x.views, 0))}</b><span>matching page + UTM, since each post</span></div></div>
+      <div class="grid g2" style="margin-top:16px"><div class="panel pad"><h3 class="t">Posts per week <small>Mon–Sun, UTC</small></h3>${bars(d.weeks.map(w => w.posts), (v, i) => `week of ${d.weeks[i].weekOf} · ${v}`, 'blue')}<div class="row" style="margin-top:12px"><span class="note">Weekly target</span><input class="inp" id="grTarget" type="number" min="0" max="200" value="${d.target}" style="width:90px"><button class="btn sm" id="grTargetSave">Save</button></div></div>
+        <div class="panel pad"><h3 class="t">By channel</h3><ul class="list">${d.byChannel.map(x => `<li><span>${esc(GR_CHANNEL[x.channel] || x.channel)} <span class="dim">· ${x.posts} ${x.posts === 1 ? 'post' : 'posts'} · ${fmt.num(x.visitors)} ${x.visitors === 1 ? 'visitor' : 'visitors'}</span></span><b>${fmt.num(x.views)}</b></li>`).join('') || '<li class="dim">Nothing logged yet</li>'}</ul></div></div>
+      <form class="panel pad" id="grPost" style="margin-top:16px"><h3 class="t">Log a post</h3><div class="grid g4">
+        <label class="field"><span>Channel</span><select class="inp" name="channel">${d.channels.map(ch => `<option value="${ch}">${esc(GR_CHANNEL[ch] || ch)}</option>`).join('')}</select></label>
+        <label class="field"><span>Promoted page</span><select class="inp" name="targetPath">${['/casting', '/blog', '/kit/creator-launch', '/cam-model-guide', '/jobs', '/partners', ...c.articles.map(a => a.path)].map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></label>
+        <label class="field"><span>utm_source <small class="dim">(blank = channel)</small></span><input class="inp" name="utmSource" maxlength="80" placeholder="reddit"></label>
+        <label class="field"><span>utm_campaign</span><input class="inp" name="utmCampaign" maxlength="80" placeholder="journal"></label>
+        <label class="field" style="grid-column:span 2"><span>Post URL <small class="dim">(optional)</small></span><input class="inp" name="url" type="url" maxlength="500" placeholder="https://"></label>
+        <label class="field"><span>Posted</span><input class="inp" name="postedAt" type="datetime-local"></label>
+        <label class="field"><span>Note</span><input class="inp" name="note" maxlength="500"></label></div>
+        <p class="note">Views are attributed when a visit lands on the promoted page with the same utm_source (and utm_campaign, if set) after the post time. Use the links from Repurpose so the tags match.</p>
+        <button class="btn pri" style="margin-top:10px">Log post</button></form>
+      <div class="panel tbl-wrap" style="margin-top:16px"><table class="tbl"><thead><tr><th>Posted</th><th>Channel</th><th>Page</th><th>Tags</th><th class="r">Views</th><th class="r">Visitors</th><th></th></tr></thead><tbody>${d.posts.map(p => `<tr><td class="dim">${fmt.date(p.posted_at)}</td><td>${esc(GR_CHANNEL[p.channel] || p.channel)}${p.url ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">post ↗</a>` : ''}${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}</td><td class="mono">${esc(p.target_path)}</td><td class="mono dim">${esc(p.utm_source)}${p.utm_campaign ? ' · ' + esc(p.utm_campaign) : ''}</td><td class="r num">${fmt.num(p.attributed.views)}</td><td class="r num">${fmt.num(p.attributed.visitors)}</td><td class="r"><button class="btn sm" data-grpdel="${p.id}">Delete</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">No posts logged yet.</td></tr>'}</tbody></table></div>`;
+    wire();
+    $('#grTargetSave').onclick = async () => { await guard(() => X3API.put('/api/admin/growth/distribution/target', { target: Number($('#grTarget').value) }), 'Target saved'); growth(); };
+    $('#grPost').onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      const body = { channel: f.channel.value, targetPath: f.targetPath.value, utmSource: f.utmSource.value, utmCampaign: f.utmCampaign.value, url: f.url.value.trim(), note: f.note.value };
+      if (f.postedAt.value) body.postedAt = new Date(f.postedAt.value).toISOString();
+      await guard(() => X3API.post('/api/admin/growth/distribution', body), 'Post logged'); growth();
+    };
+    $$('[data-grpdel]').forEach(b => b.onclick = async () => { if (!await confirmBox('Delete this log entry?', 'The page views stay; only this attribution row is removed.', 'Delete', true)) return; await guard(() => X3API.del('/api/admin/growth/distribution/' + b.dataset.grpdel), 'Deleted'); growth(); });
+    return;
+  }
+  /* repurpose */
+  const c = await X3API.get('/api/admin/growth/content?days=90');
+  if (!still()) return;
+  if (!grSlug || !c.articles.some(a => a.slug === grSlug)) grSlug = c.articles[0] ? c.articles[0].slug : '';
+  const k = grSlug ? await X3API.get('/api/admin/growth/kit/' + encodeURIComponent(grSlug)) : null;
+  if (!still()) return;
+  const block = (title, text, note = '') => `<div class="panel pad"><div class="row" style="justify-content:space-between"><h3 class="t" style="margin:0">${title}</h3><button class="btn sm" data-grcopy="${esc(text)}">Copy</button></div>${note ? `<p class="note">${note}</p>` : ''}<textarea class="inp" readonly rows="${Math.max(5, Math.min(14, Math.ceil(String(text).length / 55) + String(text).split('\n').length))}" style="margin-top:10px">${esc(text)}</textarea></div>`;
+  main().innerHTML = top + `
+    <div class="panel pad row" style="gap:12px"><label class="field" style="flex:1"><span>Article</span><select class="inp" id="grSlug">${c.articles.map(a => `<option value="${esc(a.slug)}" ${a.slug === grSlug ? 'selected' : ''}>${esc(a.title)}</option>`).join('')}</select></label>${k ? `<a class="btn sm" href="${esc(k.links.canonical)}" target="_blank" rel="noopener">Open ↗</a>` : ''}</div>
+    ${k ? `<ul class="note" style="margin:14px 0">${k.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+    <div class="grid g2">${block('X post', k.snippets.xPost, 'Fits 280 characters with the link counted as 23.')}${block('Reddit / forum post', 'Title: ' + k.snippets.reddit.title + '\n\n' + k.snippets.reddit.body, 'Keep the disclosure line.')}
+      ${block('X thread', k.snippets.thread.join('\n\n---\n\n'), 'One post per block; separators are not part of the text.')}${block('Telegram (HTML mode)', k.snippets.telegram)}
+      ${block('Discord', k.snippets.discord)}${block('Newsletter', 'Subject: ' + k.snippets.newsletter.subject + '\nPreview: ' + k.snippets.newsletter.preview + '\n\n' + k.snippets.newsletter.body)}</div>
+    <h3 class="t" style="margin:22px 0 10px">Tagged links</h3><div class="panel tbl-wrap"><table class="tbl"><tbody>${Object.entries(k.links).map(([ch, url]) => `<tr><td>${esc(GR_CHANNEL[ch] || ch)}</td><td class="mono" style="word-break:break-all">${esc(url)}</td><td class="r"><button class="btn sm" data-grcopy="${esc(url)}">Copy</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="panel pad empty">No articles.</div>'}
+    <form class="panel pad" id="grUtm" style="margin-top:16px"><h3 class="t">UTM link builder <small>any page</small></h3><div class="grid g5">
+      <label class="field"><span>Path</span><input class="inp" name="path" value="/casting" maxlength="200"></label><label class="field"><span>utm_source</span><input class="inp" name="source" placeholder="telegram" maxlength="80"></label><label class="field"><span>utm_medium</span><input class="inp" name="medium" placeholder="social" maxlength="80"></label><label class="field"><span>utm_campaign</span><input class="inp" name="campaign" placeholder="casting_dec" maxlength="80"></label><label class="field"><span>utm_content</span><input class="inp" name="content" maxlength="80"></label></div>
+      <div class="row" style="margin-top:10px"><input class="inp mono" id="grUtmOut" readonly><button class="btn sm" type="button" id="grUtmCopy">Copy</button></div></form>`;
+  wire();
+  $('#grSlug').onchange = (e) => { grSlug = e.target.value; growth(); };
+  $$('[data-grcopy]').forEach(b => b.onclick = () => grCopy(b.dataset.grcopy));
+  const origin = k ? new URL(k.links.canonical).origin : location.origin;
+  const build = () => { const f = $('#grUtm'); let path = f.path.value.trim() || '/'; if (!path.startsWith('/') || path.startsWith('//')) path = '/' + path.replace(/^\/+/, ''); const u = new URL(origin + path); [['utm_source', f.source], ['utm_medium', f.medium], ['utm_campaign', f.campaign], ['utm_content', f.content]].forEach(([key, input]) => { const v = input.value.trim().toLowerCase().replace(/[^a-z0-9_.-]+/g, '_'); if (v) u.searchParams.set(key, v); }); $('#grUtmOut').value = u.href; };
+  $('#grUtm').oninput = build; $('#grUtm').onsubmit = (e) => e.preventDefault(); build();
+  $('#grUtmCopy').onclick = () => grCopy($('#grUtmOut').value);
 }
 
 /* ---------------- traffic ---------------- */

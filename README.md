@@ -114,6 +114,12 @@ All economy values (prices, odds, rewards, payout rates, affiliate links) are ed
 
 WebSocket browser connections accept `SITE_URL` when configured; otherwise they use the request's existing same-origin check. To serve an explicitly trusted alias while keeping canonical URLs unchanged, set `WS_ALLOWED_ORIGINS=https://casting.x3star.net` alongside the intended `SITE_URL`. Entries must be plain HTTP(S) origins without wildcards, credentials, paths, query strings or fragments. Scheme and port are part of the match. Invalid or oversized configuration stops startup. This setting only extends the WebSocket origin allowlist; API origin checks and session authorization remain in force.
 
+### Growth: email list, content refresh, distribution (Admin → Growth)
+
+Journal articles, topic guides, the journal index and casting pages carry an email signup with recorded, 18+ consent. The **creators** list delivers the printable **Creator Launch Kit** (`/kit/creator-launch`); the **industry** list covers publishers, affiliates and hiring teams. Every row has a working `/unsubscribe?t=…` link. Nothing is emailed from this server: **Admin → Growth → Subscribers** exports a CSV (consent time and wording, signup page, UTM tags, unsubscribe URL) to import into an email service whose terms permit adult businesses.
+
+Articles also get a share bar (X, Reddit, Telegram, copy, native share, each UTM-tagged) and every public page a non-explicit 1200×630 social card. In Admin → Growth, **Content refresh** ranks articles by age and recent human views, **Distribution** logs where you posted and attributes the visits each post brought back, and **Repurpose** turns any article into tagged X, Reddit, Telegram, Discord and newsletter copy. The full channel-by-channel plan, adapted for an adult platform, is in [`docs/GROWTH_PLAN.md`](docs/GROWTH_PLAN.md).
+
 ### Site verification files
 
 Affiliate networks and search consoles often ask you to upload a file (e.g. `commission-factory-<token>.html`) so it's reachable at `https://www.x3star.live/<file>`. Put it in `data/site-files/` on the server (`~/x3star/data/site-files/` with the setup script); it's served at the site root right away, survives updates (it lives with your data, not in git), and never shadows the app's own pages. Allowed: plain file names ending in .html, .htm, .txt, .xml or .json.

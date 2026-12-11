@@ -56,8 +56,11 @@ app.use('/api', require('./routes/employer-directory'));
 app.use('/api', require('./routes/network'));
 app.use('/api/econ', require('./routes/econ').router);
 app.use('/api/studio', require('./routes/studio'));
+const growthRoutes = require('./routes/growth');
+app.use('/api/admin/growth', growthRoutes.admin);
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', require('./routes/social'));
+app.use('/api', growthRoutes.api);
 app.use('/api', (_req, _res, next) => next(new A.HttpError(404, 'not_found', 'No such endpoint')));
 
 /* affiliate go-links: log the click, then forward to the partner/affiliate URL */
@@ -159,6 +162,7 @@ app.get('/', sendIndex);
 /* indexable pages + crawler files */
 const editorial = require('./routes/editorial');
 app.use(editorial.router);
+app.use(growthRoutes.site);
 const baseUrl = editorial.originFor;
 app.get(['/network', '/talent', '/talent/:id', '/opportunities', '/companies', '/companies/:id'], (req, res) => {
   if (req.path.endsWith('/')) {
