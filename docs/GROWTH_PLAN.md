@@ -18,6 +18,10 @@ How the multi-channel traffic plan maps onto x3star.live: what the site already 
 | Repurposing kit | Admin → Growth → Repurpose | For any article: an X post sized to 280 characters, an X thread, a Reddit/forum post with a disclosure line, Telegram, Discord and newsletter copy, all with tagged links. Plus a UTM builder for any page. |
 | Subscriber admin | Admin → Growth → Subscribers | Counts per list, signups per day, by page and by campaign, the latest rows, CSV export (audited) and erasure. |
 
+| Share rewards | App → Earn, journal share bar, Admin → Growth → Share rewards | Every account's link (`/?ref=CODE`) pays when people **actually arrive**, never for the tap. **Fans** earn diamonds: 2 per new visitor (10/day), 25 per sign-up (5/day), and 10% of the referred fan's first pack (max 500) if they buy within 30 days. **Creators** earn beans only on that first real purchase: 10% of the USD at the bean rate (max 1,250 beans ≈ $10). Agents and admins are tracked, not paid. Signed-in readers' journal shares carry their link automatically. |
+
+**Share-reward safeguards:** each visitor, account and first purchase counts once per referrer (unique indexes); crawlers, error pages and non-page requests never count; a visit or sign-up from any device the referrer has used while signed in is recorded as `blocked_self`, and that account's purchase never pays either; daily caps; test-mode orders never pay; every outcome (paid, capped, blocked_self, tracked, no_wallet) is in the `referral_rewards` ledger and the admin tab. All amounts are under **Admin → Economy → `referrals`** (`enabled: false` switches payments off while still counting). Not handled yet: a refunded first purchase does not claw back its reward, so watch the admin tab for referrers whose referred buyers refund.
+
 Nothing here sends email or loads a third-party script. Attribution reuses the server-side page-view counter: no cookies, crawlers excluded.
 
 ## The plan, item by item

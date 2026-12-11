@@ -38,6 +38,7 @@ app.use(A.attachUser);
 /* page-view counter: logs each page served (shown in Admin → Page views) */
 const PV = require('./pageviews');
 app.use(PV.middleware);
+app.use(require('./referrals').middleware);
 
 /* CSRF guard: state-changing API calls must be same-origin JSON or multipart from our pages */
 app.use('/api', (req, res, next) => {

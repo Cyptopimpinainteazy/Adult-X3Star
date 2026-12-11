@@ -72,6 +72,35 @@
     });
   });
 
+  /* ---- referral link: keep a landing ?ref= for a later signup, and tag a signed-in reader's shares with theirs ---- */
+  try {
+    const landing = new URLSearchParams(location.search).get('ref');
+    if (landing && /^[A-Za-z0-9]{4,16}$/.test(landing)) {
+      const saved = JSON.parse(localStorage.getItem('x3s:campaign') || '{}');
+      localStorage.setItem('x3s:campaign', JSON.stringify({ ...saved, ref: landing.toUpperCase(), first_seen: saved.first_seen || Date.now() }));
+    }
+  } catch { /* storage unavailable: the visit still counts on the server */ }
+  const bars = document.querySelectorAll('.share-bar');
+  if (bars.length) {
+    fetch('/api/referrals/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(me => {
+      if (!me || !me.signedIn || !me.code) return;
+      const withRef = (raw) => { const u = new URL(raw, location.origin); u.searchParams.set('ref', me.code); return u.href; };
+      bars.forEach(bar => {
+        bar.querySelectorAll('a[data-share]').forEach(a => {
+          const u = new URL(a.href); const key = u.searchParams.has('url') ? 'url' : null;
+          if (key) { u.searchParams.set(key, withRef(u.searchParams.get(key))); a.href = u.href; }
+        });
+        bar.querySelectorAll('[data-copy-link]').forEach(b => { b.dataset.copyLink = withRef(b.dataset.copyLink); });
+        bar.querySelectorAll('[data-native-share]').forEach(b => { b.dataset.nativeShare = withRef(b.dataset.nativeShare); });
+        const r = me.rules, note = document.createElement('p'); note.className = 'fine share-earn';
+        if (r && r.enabled && r.currency === 'diamonds') note.textContent = `Your shares carry your link: ${r.visitDiamonds} 💎 per new visitor, ${r.signupDiamonds} 💎 per sign-up, plus ${r.purchasePct}% of their first diamond pack.`;
+        else if (r && r.enabled && r.currency === 'beans') note.textContent = `Your shares carry your link: earn ${r.purchasePct}% in beans when a fan you bring makes their first purchase.`;
+        else return;
+        bar.appendChild(note);
+      });
+    }).catch(() => { /* signed-out or offline: plain share links still work */ });
+  }
+
   /* ---- share ---- */
   document.querySelectorAll('.share-bar').forEach(bar => {
     const status = bar.querySelector('.share-status');

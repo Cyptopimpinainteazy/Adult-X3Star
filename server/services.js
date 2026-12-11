@@ -32,6 +32,10 @@ function validateEcon(c) {
   P.validate(c.partners);
   for (const [site, a] of Object.entries(c.affiliates || {})) if (a && a.url && !/^https:\/\/[^\s]+$/.test(a.url)) throw Object.assign(new Error(`${site} affiliate URL must start with https://`), { status: 400, code: 'bad_config' });
   validateGame(c, pos);
+  const r = c.referrals || {};
+  if (typeof r.enabled !== 'boolean') throw Object.assign(new Error('referrals.enabled must be true or false'), { status: 400, code: 'bad_config' });
+  ['visitDiamonds', 'visitDailyCap', 'signupDiamonds', 'signupDailyCap', 'purchaseWindowDays', 'fanPurchasePct', 'fanPurchaseMaxDiamonds', 'creatorPurchasePct', 'creatorPurchaseMaxBeans'].forEach(k => pos(r[k], `referrals.${k}`));
+  if (r.fanPurchasePct > 100 || r.creatorPurchasePct > 100) throw Object.assign(new Error('referral purchase percentages cannot exceed 100'), { status: 400, code: 'bad_config' });
 }
 /** Daily missions, Heat chests, fan clubs and PK rush settings. */
 function validateGame(c, pos) {

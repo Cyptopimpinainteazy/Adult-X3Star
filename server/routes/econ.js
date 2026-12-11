@@ -122,6 +122,8 @@ function fulfilOrder(orderId, extRef) {
     if (o.status === 'paid') return { already: true };
     const out = S.withEcon(o.user_id, 'purchase', (s, c, now) => S.E.creditPurchase(s, c, now, o.pack_id));
     run("UPDATE orders SET status = 'paid', diamonds = ?, ext_ref = ?, paid_at = ? WHERE id = ?", out.result.total, extRef || null, Date.now(), orderId);
+    // A referral reward must never undo a paid order: failures are logged, the purchase stands.
+    try { require('../referrals').recordPurchase(o); } catch (e) { console.error('referrals: purchase reward not recorded', e.message); }
     return out;
   });
 }
