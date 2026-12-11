@@ -77,7 +77,7 @@ test('honeypot submissions look successful but store nothing', async () => {
   assert.equal(D.get('SELECT COUNT(*) AS n FROM subscribers').n, before);
 });
 
-test('unsubscribe page and API: valid token, unknown token, re-subscribe issues a new token', async () => {
+test('unsubscribe page and API: valid token, unknown token, and the public form cannot undo an opt-out', async () => {
   const { token } = G.subscribe(fakeReq, { list: 'creators', email: 'leaver@example.org', consent: true });
   let { res, html } = await page('/unsubscribe?t=' + token);
   assert.equal(res.status, 200);
@@ -96,10 +96,11 @@ test('unsubscribe page and API: valid token, unknown token, re-subscribe issues 
   ({ html } = await page('/unsubscribe?t=' + token));
   assert.match(html, /You’re unsubscribed/);
 
-  const again = G.subscribe(fakeReq, { list: 'creators', email: 'leaver@example.org', consent: true });
-  assert.ok(again.created && again.token && again.token !== token);
-  assert.equal(G.byToken(token), undefined, 'the old link stops working after a fresh consent');
-  assert.equal(D.get("SELECT status FROM subscribers WHERE email = 'leaver@example.org'").status, 'active');
+  const resub = await post('/api/subscribe', { list: 'creators', email: 'leaver@example.org', consent: true });
+  assert.equal(resub.status, 201, 'same answer as any signup, so the form reveals nothing');
+  assert.equal((await resub.json()).unsubscribe, null);
+  assert.equal(D.get("SELECT status FROM subscribers WHERE email = 'leaver@example.org'").status, 'unsubscribed', 'a stranger cannot re-activate an opted-out address');
+  assert.ok(G.byToken(token), 'the original unsubscribe link keeps working');
 });
 
 test('articles carry the social card, tagged share links and the right signup list', async () => {
@@ -180,7 +181,8 @@ test('subscriber report and CSV export: consent fields, unsubscribe links, formu
   const lines = csv.text.replace(/^﻿/, '').trim().split('\r\n');
   assert.match(lines[0], /^"email","list","consented_at_utc","consent_text"/);
   assert.ok(lines.some(l => l.startsWith(`"'=hyperlink@example.org"`)), 'formula-leading cells are neutralised');
-  assert.ok(lines.slice(1).every(l => /"https:\/\/www\.x3star\.example\/unsubscribe\?t=[a-f0-9]{48}"$/.test(l)));
+  assert.match(lines[0], /"unsubscribe_url","email_confirmed"$/);
+  assert.ok(lines.slice(1).every(l => /"https:\/\/www\.x3star\.example\/unsubscribe\?t=[a-f0-9]{48}","no"$/.test(l)));
   assert.ok(D.get("SELECT 1 FROM audit WHERE action = 'growth.subscribers_export'"));
   assert.equal((await adminGet('/api/admin/growth/subscribers?list=bogus')).status, 400);
 
@@ -214,7 +216,7 @@ test('distribution log validates input and attributes only matching tagged visit
   for (const bad of [{ channel: 'myspace', targetPath: target }, { channel: 'x', targetPath: 'https://evil.example/' }, { channel: 'x', targetPath: '//evil.example' }, { channel: 'x', targetPath: target, url: 'javascript:alert(1)' }, { channel: 'x', targetPath: target, postedAt: '1999-01-01' }]) {
     assert.equal((await post('/api/admin/growth/distribution', bad, adminCookie)).status, 400, JSON.stringify(bad));
   }
-  const postedAt = Date.now() - 2 * 3600000;
+  const postedAt = Math.max(G.weekStart(Date.now()), Date.now() - 2 * 3600000);   // always inside the current week
   const res = await post('/api/admin/growth/distribution', { channel: 'reddit', targetPath: target, url: 'https://www.reddit.com/r/example/comments/abc/', utmCampaign: 'Journal Dec', postedAt: new Date(postedAt).toISOString() }, adminCookie);
   assert.equal(res.status, 201);
   const row = D.get('SELECT * FROM distribution_posts WHERE id = ?', (await res.json()).id);
@@ -224,23 +226,34 @@ test('distribution log validates input and attributes only matching tagged visit
   const insert = D.db.prepare("INSERT INTO pageviews (path, referrer, campaign, source, device, country, bot, user_id, visitor, created_at) VALUES (?, '', ?, ?, 'desktop', '', ?, NULL, ?, ?)");
   insert.run(target, 'journal_dec', 'reddit', 0, 'a', postedAt + 1000);          // counts
   insert.run(target, 'journal_dec', 'reddit', 0, 'a', postedAt + 2000);          // counts (same visitor)
+  insert.run(target, 'journal_dec', 'reddit', 0, 'g', postedAt + 9000);          // after a re-post: belongs to the re-post
   insert.run(target, 'journal_dec', 'reddit', 0, 'b', postedAt - 1000);          // before the post
   insert.run(target, 'other', 'reddit', 0, 'c', postedAt + 1000);                // other campaign
   insert.run(target, 'journal_dec', 'x', 0, 'd', postedAt + 1000);               // other source
   insert.run(target, 'journal_dec', 'reddit', 1, 'e', postedAt + 1000);          // crawler
   insert.run('/blog', 'journal_dec', 'reddit', 0, 'f', postedAt + 1000);         // other page
+  const repost = await post('/api/admin/growth/distribution', { channel: 'reddit', targetPath: target, utmCampaign: 'journal_dec', postedAt: new Date(postedAt + 5000).toISOString() }, adminCookie);
+  assert.equal(repost.status, 201);
+  const repostId = (await repost.json()).id;
   const data = JSON.parse((await adminGet('/api/admin/growth/distribution')).text);
-  const logged = data.posts.find(p => p.id === row.id);
-  assert.deepEqual(logged.attributed, { views: 2, visitors: 1 });
+  const logged = data.posts.find(p => p.id === row.id), again = data.posts.find(p => p.id === repostId);
+  assert.deepEqual(logged.attributed, { views: 2, visitors: 1 }, 'the first post stops counting when the same link is posted again');
+  assert.equal(logged.attributedUntil, postedAt + 5000);
+  assert.deepEqual(again.attributed, { views: 1, visitors: 1 });
+  assert.equal(data.byChannel.find(c => c.channel === 'reddit').views, 3, 'channel totals never double count a visit');
   assert.equal(data.target, 5);
-  assert.ok(data.thisWeek >= 1 || new Date(postedAt).getUTCDay() === 1);
+  assert.equal(data.thisWeek, 2);
+  await fetch(base + '/api/admin/growth/distribution/' + repostId, { method: 'DELETE', headers: { cookie: adminCookie } });
   assert.equal(data.weeks.length, 8);
 
   const put = await fetch(base + '/api/admin/growth/distribution/target', { method: 'PUT', headers: { 'content-type': 'application/json', cookie: adminCookie }, body: JSON.stringify({ target: 12 }) });
   assert.equal(put.status, 200);
   assert.equal(G.weeklyTarget(), 12);
-  const badPut = await fetch(base + '/api/admin/growth/distribution/target', { method: 'PUT', headers: { 'content-type': 'application/json', cookie: adminCookie }, body: JSON.stringify({ target: -1 }) });
-  assert.equal(badPut.status, 400);
+  for (const target of [-1, null, '', '7', 2.5]) {
+    const badPut = await fetch(base + '/api/admin/growth/distribution/target', { method: 'PUT', headers: { 'content-type': 'application/json', cookie: adminCookie }, body: JSON.stringify({ target }) });
+    assert.equal(badPut.status, 400, JSON.stringify(target));
+  }
+  assert.equal(G.weeklyTarget(), 12, 'rejected values never overwrite the target');
   const del = await fetch(base + '/api/admin/growth/distribution/' + row.id, { method: 'DELETE', headers: { cookie: adminCookie } });
   assert.equal(del.status, 200);
 });

@@ -95,13 +95,16 @@
   if (print) { print.hidden = false; print.addEventListener('click', () => window.print()); }
   const boxes = document.querySelectorAll('.kit-list input[type=checkbox]');
   if (boxes.length) {
-    const KEY = 'x3_kit_creator_launch';
+    // Ticks are keyed by the item's text, so editing or reordering the checklist never ticks the wrong item.
+    const KEY = 'x3_kit_creator_launch_v2';
+    const keyOf = box => (box.nextElementSibling ? box.nextElementSibling.textContent : '').trim();
     let saved = [];
     try { saved = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { saved = []; }
-    boxes.forEach((box, i) => {
-      box.checked = Array.isArray(saved) && saved.includes(i);
+    if (!Array.isArray(saved)) saved = [];
+    boxes.forEach(box => {
+      box.checked = saved.includes(keyOf(box));
       box.addEventListener('change', () => {
-        const ticked = []; boxes.forEach((b, j) => { if (b.checked) ticked.push(j); });
+        const ticked = []; boxes.forEach(b => { if (b.checked) ticked.push(keyOf(b)); });
         try { localStorage.setItem(KEY, JSON.stringify(ticked)); } catch { /* storage unavailable: ticks last for this visit */ }
       });
     });

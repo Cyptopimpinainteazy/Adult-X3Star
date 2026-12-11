@@ -71,7 +71,7 @@ admin.post('/distribution', (req, res) => {
   res.status(201).json({ ok: true, id });
 });
 admin.put('/distribution/target', (req, res) => {
-  const target = G.setWeeklyTarget(Number((req.body || {}).target));
+  const target = G.setWeeklyTarget((req.body || {}).target);
   audit(req.user.id, 'growth.weekly_target', 'distribution', { target });
   res.json({ ok: true, target });
 });

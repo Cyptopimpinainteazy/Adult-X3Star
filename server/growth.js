@@ -63,12 +63,20 @@ CREATE TABLE IF NOT EXISTS distribution_posts (
   created_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS distribution_posts_posted ON distribution_posts(posted_at DESC);
-CREATE INDEX IF NOT EXISTS pageviews_path_time ON pageviews(path, created_at);
 `);
 
 const clip = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n) : '');
 const tag = v => clip(v, 80).toLowerCase().replace(/[^a-z0-9_.-]+/g, '_').replace(/^_+|_+$/g, '');
-const ipHash = req => crypto.createHash('sha256').update(String(req.ip || '') + '|growth|' + (process.env.CLICK_SALT || '')).digest('hex').slice(0, 16);
+/* Same per-install salt as the page-view counter (CLICK_SALT, or a random value kept in settings), so a copy of the
+   database cannot be reversed by hashing every IPv4 address. */
+let salt = null;
+function ipSalt() {
+  if (salt) return salt;
+  if (process.env.CLICK_SALT) return (salt = process.env.CLICK_SALT);
+  run("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('pageview_salt', ?, ?)", crypto.randomBytes(32).toString('hex'), Date.now());
+  return (salt = get("SELECT value FROM settings WHERE key = 'pageview_salt'").value);
+}
+const ipHash = req => crypto.createHash('sha256').update(String(req.ip || '') + '|growth|' + ipSalt()).digest('hex').slice(0, 16);
 
 function sitePath(value, name = 'Page') {
   const s = str(value, name, 1, 200);
@@ -78,7 +86,10 @@ function sitePath(value, name = 'Page') {
 
 /* ---------------- subscribers ---------------- */
 
-/** Add or re-activate a subscriber. Returns { created, token } — token only when this call set a new consent. */
+/** Add a subscriber. Returns { created, token } — token only when this call created the row.
+ *  The public form cannot confirm who owns an address, so it never re-activates an address that unsubscribed:
+ *  anyone could otherwise undo a stranger's opt-out. Rows are exported as unconfirmed; the email service runs
+ *  the confirmation (double opt-in) before regular sends. */
 function subscribe(req, body = {}) {
   const list = typeof body.list === 'string' && Object.hasOwn(LISTS, body.list) ? body.list : null;
   if (!list) throw bad('Choose a valid list');
@@ -90,14 +101,10 @@ function subscribe(req, body = {}) {
   try { sourcePath = body.sourcePath ? sitePath(body.sourcePath, 'Source page') : ''; } catch { sourcePath = ''; }
   const now = Date.now();
   const existing = get('SELECT id, status FROM subscribers WHERE email = ? AND list = ?', email, list);
-  if (existing && existing.status === 'active') return { created: false, token: null, list };
+  if (existing) return { created: false, token: null, list };   // active or opted out: same answer, no change
   const token = crypto.randomBytes(24).toString('hex');
-  const fields = [sourcePath, clip(campaign.utm_source, 80), clip(campaign.utm_medium, 80), clip(campaign.utm_campaign, 80), clip(campaign.utm_content, 80), CONSENT_TEXT[list], now, ipHash(req), token, req.user ? req.user.id : null];
-  if (existing) {
-    run(`UPDATE subscribers SET status = 'active', source_path = ?, utm_source = ?, utm_medium = ?, utm_campaign = ?, utm_content = ?, consent_text = ?, consent_at = ?, ip_hash = ?, unsub_token = ?, user_id = COALESCE(?, user_id), updated_at = ?, unsubscribed_at = NULL WHERE id = ?`, ...fields, now, existing.id);
-  } else {
-    run(`INSERT INTO subscribers (email, list, source_path, utm_source, utm_medium, utm_campaign, utm_content, consent_text, consent_at, ip_hash, unsub_token, user_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, email, list, ...fields, now, now);
-  }
+  run(`INSERT INTO subscribers (email, list, source_path, utm_source, utm_medium, utm_campaign, utm_content, consent_text, consent_at, ip_hash, unsub_token, user_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    email, list, sourcePath, clip(campaign.utm_source, 80), clip(campaign.utm_medium, 80), clip(campaign.utm_campaign, 80), clip(campaign.utm_content, 80), CONSENT_TEXT[list], now, ipHash(req), token, req.user ? req.user.id : null, now, now);
   return { created: true, token, list };
 }
 
@@ -146,8 +153,8 @@ const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = 
 function subscribersCsv({ list = '', origin }) {
   if (list && !Object.hasOwn(LISTS, list)) throw bad('Unknown list');
   const rows = all(`SELECT email, list, consent_at, consent_text, source_path, utm_source, utm_medium, utm_campaign, utm_content, unsub_token FROM subscribers WHERE status = 'active'${list ? ' AND list = ?' : ''} ORDER BY created_at, id`, ...(list ? [list] : []));
-  const header = ['email', 'list', 'consented_at_utc', 'consent_text', 'signup_page', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'unsubscribe_url'];
-  const lines = rows.map(r => [r.email, r.list, new Date(r.consent_at).toISOString(), r.consent_text, r.source_path, r.utm_source, r.utm_medium, r.utm_campaign, r.utm_content, origin + '/unsubscribe?t=' + r.unsub_token].map(csvCell).join(','));
+  const header = ['email', 'list', 'consented_at_utc', 'consent_text', 'signup_page', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'unsubscribe_url', 'email_confirmed'];
+  const lines = rows.map(r => [r.email, r.list, new Date(r.consent_at).toISOString(), r.consent_text, r.source_path, r.utm_source, r.utm_medium, r.utm_campaign, r.utm_content, origin + '/unsubscribe?t=' + r.unsub_token, 'no'].map(csvCell).join(','));
   return { csv: '﻿' + [header.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n', count: rows.length };
 }
 
@@ -177,7 +184,7 @@ function weeklyTarget() {
   return Number.isInteger(n) && n >= 0 ? n : DEFAULT_WEEKLY_TARGET;
 }
 function setWeeklyTarget(n) {
-  if (!Number.isInteger(n) || n < 0 || n > 200) throw bad('Weekly target must be a whole number between 0 and 200');
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 200) throw bad('Weekly target must be a whole number between 0 and 200');
   run("INSERT INTO settings (key, value, updated_at) VALUES ('growth_weekly_target', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", String(n), Date.now());
   return n;
 }
@@ -216,8 +223,14 @@ function deletePost(id) {
 }
 function distribution({ now = Date.now() } = {}) {
   const posts = all('SELECT * FROM distribution_posts ORDER BY posted_at DESC, id DESC LIMIT 200');
-  const viewsFor = db.prepare(`SELECT COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors FROM pageviews WHERE bot = 0 AND path = ? AND created_at >= ? AND source = ? AND (? = '' OR campaign = ?)`);
-  const rows = posts.map(p => ({ ...p, attributed: viewsFor.get(p.target_path, p.posted_at, p.utm_source, p.utm_campaign, p.utm_campaign) }));
+  // Each post owns the matching visits from its post time until the next post with the same page and tags,
+  // so two posts of the same link never both claim one visit and the channel totals can be summed.
+  const viewsFor = db.prepare(`SELECT COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors FROM pageviews WHERE bot = 0 AND path = ? AND created_at >= ? AND created_at < ? AND source = ? AND (? = '' OR campaign = ?)`);
+  const nextFor = db.prepare(`SELECT MIN(posted_at) AS t FROM distribution_posts WHERE target_path = ? AND utm_source = ? AND utm_campaign = ? AND (posted_at > ? OR (posted_at = ? AND id > ?))`);
+  const rows = posts.map(p => {
+    const until = nextFor.get(p.target_path, p.utm_source, p.utm_campaign, p.posted_at, p.posted_at, p.id).t ?? Number.MAX_SAFE_INTEGER;
+    return { ...p, attributedUntil: until === Number.MAX_SAFE_INTEGER ? null : until, attributed: viewsFor.get(p.target_path, p.posted_at, until, p.utm_source, p.utm_campaign, p.utm_campaign) };
+  });
   const thisWeek = weekStart(now);
   const weeks = Array.from({ length: 8 }, (_, i) => {
     const from = thisWeek - (7 - i) * 7 * DAY, to = from + 7 * DAY;
