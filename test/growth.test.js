@@ -6,9 +6,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
+// Throwaway credentials for a temporary database, generated per run so no fixed value lives in the repo.
+const ADMIN_PASS = crypto.randomBytes(18).toString('base64url'), FAN_PASS = crypto.randomBytes(18).toString('base64url');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x3s-growth-'));
-Object.assign(process.env, { DATA_DIR: dir, DB_FILE: path.join(dir, 'growth.db'), SITE_URL: 'https://www.x3star.example', SEED_DEMO: '0', DEMO_TRAFFIC: '0', ADMIN_EMAIL: 'growth-admin@test.local', ADMIN_PASSWORD: 'growth-admin-pass-123', COOKIE_SECURE: '0' });
+Object.assign(process.env, { DATA_DIR: dir, DB_FILE: path.join(dir, 'growth.db'), SITE_URL: 'https://www.x3star.example', SEED_DEMO: '0', DEMO_TRAFFIC: '0', ADMIN_EMAIL: 'growth-admin@test.local', ADMIN_PASSWORD: ADMIN_PASS, COOKIE_SECURE: '0' });
 const { start } = require('../server/index.js');
 const G = require('../server/growth');
 const D = require('../server/db');
@@ -26,10 +29,10 @@ const fakeReq = { ip: '203.0.113.9', user: null };
 test.before(async () => {
   server = await start(0, '127.0.0.1');
   base = `http://127.0.0.1:${server.address().port}`;
-  const res = await post('/api/auth/login', { email: 'growth-admin@test.local', password: 'growth-admin-pass-123' });
+  const res = await post('/api/auth/login', { email: 'growth-admin@test.local', password: ADMIN_PASS });
   assert.equal(res.status, 200);
   adminCookie = res.headers.get('set-cookie').split(';')[0];
-  const reg = await post('/api/auth/register', { email: 'fan-growth@test.local', name: 'fangrowth', password: 'fan-growth-pass-123', adult: true });
+  const reg = await post('/api/auth/register', { email: 'fan-growth@test.local', name: 'fangrowth', password: FAN_PASS, adult: true });
   assert.ok([200, 201].includes(reg.status), 'fan registration');
   fanCookie = reg.headers.get('set-cookie').split(';')[0];
 });
