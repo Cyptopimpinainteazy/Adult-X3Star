@@ -139,6 +139,12 @@ Studio requests support Admin `?as=<creatorId>`; creator accounts always resolve
 ## Admin (`/api/admin`, role admin)
 `GET /overview` · `GET /applications?status=` · `POST /applications/:id { status }` (approval returns `tempPassword` for new accounts) · `GET /users?q=&role=` · `POST /users/:id { role?, banned?, grantDiamonds?, grantItem?, reason? }` · `GET /creators` · `POST /creators/:id { status?, kyc?, featured?, live?, baseViewers? }` · `GET /uploads?status=` · `POST /uploads/:id { status, reason? } | { delete:true }` · `GET /payouts?status=` · `POST /payouts/:id { status, note? }` · `GET /reports` · `POST /reports/:id` · `GET /traffic?days=` · `GET|PUT /config { overrides }` · `GET /ledger` · `GET /audit`
 
+## Growth
+
+Public (rate-limited): `POST /api/subscribe { list: "creators"|"industry", email, consent: true, sourcePath?, campaign? }` → `201 { ok, kit, unsubscribe }` (`unsubscribe` is a link only when this call recorded a new consent; a filled `website` honeypot is answered the same way and stored nothing) · `POST /api/unsubscribe { token }`. Pages: `GET /kit/creator-launch` (noindex) · `GET /unsubscribe?t=` (noindex, 404 for an unknown token).
+
+Admin (`/api/admin/growth`, role admin): `GET /subscribers?list=&status=` · `GET /subscribers.csv?list=` (audited download) · `DELETE /subscribers/:id` (erasure, audited) · `GET /content?days=7..365` · `GET /distribution` · `POST /distribution { channel, targetPath, url?, utmSource?, utmCampaign?, postedAt?, note? }` · `PUT /distribution/target { target }` · `DELETE /distribution/:id` · `GET /kit/:slug`. See [GROWTH_PLAN.md](GROWTH_PLAN.md).
+
 ## WebSocket `/ws`
 Server → client: `hello` (with `pk` and `hourly`), `chat`, `gift`, `enter`, `fanjoin`, `pk`, `hourly` (the ranking, at most every 1.5 s after a gift and at each new hour), `reward` (to the winner's own sockets: `{ kind:'pk', pk, creator, xp, badge, mvp, econ }`), `error`. Client → server: `{ type:'join', room }`, `{ type:'chat', room, text }` (signed in, rate-limited, earns chat XP, mission progress and fan intimacy), `{ type:'ping' }`.
 
