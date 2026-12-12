@@ -8,6 +8,7 @@ const { audit } = require('../db');
 const { intIn, bad } = require('./common');
 const { originFor } = require('./editorial');
 const pages = require('../pages/growth');
+const R = require('../referrals');
 
 /* ---------- public API (mounted at /api) ---------- */
 const api = express.Router();
@@ -22,6 +23,12 @@ api.post('/subscribe', A.rateLimit('subscribe', 10, 3600000), (req, res) => {
 api.post('/unsubscribe', A.rateLimit('unsubscribe', 30, 3600000), (req, res) => {
   const out = G.unsubscribe((req.body || {}).token);
   res.json({ ok: true, list: out.list });
+});
+
+api.get('/referrals/me', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!req.user) return res.json({ signedIn: false });
+  res.json({ signedIn: true, ...R.statsFor(req.user, originFor(req)) });
 });
 
 /* ---------- pages (mounted at /) ---------- */
@@ -80,6 +87,8 @@ admin.delete('/distribution/:id', (req, res) => {
   audit(req.user.id, 'growth.distribution_delete', row.id, { channel: row.channel, target: row.target_path });
   res.json({ ok: true });
 });
+
+admin.get('/referrals', (req, res) => res.json(R.adminReport({ days: intIn(req.query.days ?? 30, 'days', 1, 365) })));
 
 admin.get('/kit/:slug', (req, res) => res.json(G.repurpose(String(req.params.slug), originFor(req))));
 

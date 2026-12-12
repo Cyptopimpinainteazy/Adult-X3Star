@@ -560,7 +560,7 @@ select.sel option{background:var(--bg-2)}
 .ring .lbl small{display:block;font-size:9.5px;color:var(--dim);letter-spacing:.14em;margin-top:4px}
 .earn-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .earn-stats div{padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
-.earn-stats small{display:block;font:500 9.5px var(--mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.earn-stats small{display:block;font:500 9.5px var(--mono);letter-spacing:.14em;color:var(--mute);text-transform:uppercase}
 .earn-stats b{font:600 17px var(--mono)}
 
 /* =========================================================
@@ -3468,7 +3468,26 @@ function renderTiers() {
     : `<span class="up">You're at the top tier. ✦</span>`;
   const tc = $('#tierConnect'); if (tc) tc.onclick = async () => { await wallet.connect(); renderTiers(); renderRef(); };
 }
+/* Account share rewards (server mode): real link, real counts, paid only when people actually arrive. */
+async function renderAccountRef() {
+  const card = $('#refCard'), me = window.X3STAR_BOOT && window.X3STAR_BOOT.me;
+  if (!me) { card.innerHTML = `<span class="eyebrow">Share &amp; earn</span><h3 style="margin:0;font:500 34px/1.05 var(--serif)">Share x3STAR.<br><em class="grad" style="font-style:italic">Earn diamonds.</em></h3><p style="margin:0;color:var(--mute);font-size:14px">Sign in to get your personal link. Fans earn diamonds when new people arrive, sign up and make their first purchase through it.</p>`; return; }
+  let d; try { d = await X3API.get('/api/referrals/me'); } catch (e) { card.innerHTML = `<span class="eyebrow">Share &amp; earn</span><p class="note">Couldn’t load your referral stats: ${esc(e.message)}</p>`; return; }
+  if (!d.signedIn) { window.X3STAR_BOOT.me = null; return renderAccountRef(); }   // session ended: show the sign-in prompt
+  const r = d.rules, fmtN = (n) => fmt.num(n || 0), beans = r.role === 'creator';
+  const how = !r.enabled ? `<p style="margin:0;color:var(--mute);font-size:14px">${r.reason === 'paused' ? 'Share rewards are paused right now. Your link still counts visits, sign-ups and purchases, and anything already earned is kept.' : `Share rewards aren’t available for ${esc(r.role)} accounts. Your link still counts visits and sign-ups.`}</p>`
+    : r.currency === 'beans' ? `<p style="margin:0;color:var(--mute);font-size:14px">When a fan you referred makes their first purchase within ${fmtN(r.purchaseWindowDays)} days of joining, you earn <b>${fmtN(r.purchasePct)}%</b> of it as beans (up to ${fmtN(r.purchaseMaxBeans)} beans). Visits and sign-ups are counted but not paid.</p>`
+    : `<ul style="margin:0;padding-left:18px;color:var(--mute);font-size:14px;line-height:1.7"><li><b>${fmtN(r.visitDiamonds)} 💎</b> for each new visitor (up to ${fmtN(r.visitDailyCap)} a day)</li><li><b>${fmtN(r.signupDiamonds)} 💎</b> for each friend who signs up (up to ${fmtN(r.signupDailyCap)} a day)</li><li><b>${fmtN(r.purchasePct)}%</b> of their first diamond pack (up to ${fmtN(r.purchaseMaxDiamonds)} 💎) if they buy within ${fmtN(r.purchaseWindowDays)} days</li></ul>`;
+  const earned = beans ? `${fmtN(d.earned.beans)} beans` : `${fmtN(d.earned.diamonds)} 💎`;
+  card.innerHTML = `<span class="eyebrow">Share &amp; earn</span><h3 style="margin:0;font:500 34px/1.05 var(--serif)">Share your link.<br><em class="grad" style="font-style:italic">Earn ${beans ? 'beans' : 'diamonds'}.</em></h3>${how}
+    <div class="ref-link"><input class="txt mono" readonly value="${esc(d.link)}" aria-label="Your referral link"><button class="btn btn--primary" id="refCopy">Copy</button>${navigator.share ? '<button class="btn" id="refShare">Share</button>' : ''}</div>
+    <div class="earn-stats" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr))"><div><small>Visitors</small><b>${fmtN(d.visits)}</b></div><div><small>Sign-ups</small><b>${fmtN(d.signups)}</b></div><div><small>Purchases</small><b>${fmtN(d.purchases)}</b></div><div><small>Earned</small><b>${earned}</b></div></div>
+    <span class="note">Rewards are paid when someone actually arrives through your link, not for sharing it, and each person counts once. Visits from your own devices don’t count. Today: ${fmtN(d.today.visitsPaid)} paid visits, ${fmtN(d.today.signupsPaid)} paid sign-ups.</span>`;
+  $('#refCopy').onclick = async () => { try { await navigator.clipboard.writeText(d.link); toast('Link copied', 'ok'); track('ref_copy'); } catch { $('#refCard input').select(); toast('Press Ctrl/Cmd+C to copy'); } };
+  const sh = $('#refShare'); if (sh) sh.onclick = () => { track('ref_share'); navigator.share({ title: 'x3STAR', url: d.link }).catch(() => {}); };
+}
 function renderRef() {
+  if (window.X3STAR_BOOT && window.X3STAR_BOOT.api && window.X3API) { renderAccountRef(); return; }
   const code = wallet.connected ? 'X3' + wallet.address.slice(2, 8).toUpperCase() : null;
   const link = code ? `${CONFIG.siteUrl}/?ref=${code}` : '';
   $('#refCard').innerHTML = `<span class="eyebrow">Referral program</span><h3 style="margin:0;font:500 34px/1.05 var(--serif)">Bring a friend.<br><em class="grad" style="font-style:italic">Keep ${Math.round(CONFIG.referralShare * 100)}%.</em></h3>
@@ -3626,6 +3645,7 @@ const LEGAL = {
     ['What we collect', 'Wallet address, on-platform activity (tips, trades, purchases, messages), device and browser data, and campaign parameters (utm_source, utm_medium, utm_campaign, utm_content, utm_term, ref) from the link you arrived on.'],
     ['How we use it', 'To run the service, attribute marketing campaigns, prevent fraud, and pay creators and referrers.'],
     ['Sharing and advertising', 'Shipping details go only to the fulfilling partner. We do not sell personal data. We may load third-party advertising content, including JuicyAds. When an ad loads, the advertising provider may receive technical information such as your IP address, browser and device data, the page URL, and ad interaction data under its own privacy policy. We do not control third-party advertising providers’ data practices.'],
+    ['Referral links', 'When you arrive through someone\u2019s referral link, we record the visit with a salted hash of your IP address and browser details (the raw IP address is not stored), so the person who shared it can be credited once. If you then sign up or make your first purchase, that is credited to them too. They see counts and rewards, never who you are.'],
     ['Email lists', 'If you join the creator or industry email list, we store your email address, the list, the page you signed up on, the campaign tags of the link you arrived on, the time and wording of your consent and a salted hash of your IP address. We use them only to send that list\u2019s emails, through an email service provider that receives your address and consent record for that purpose. Every email links to a page where you can unsubscribe; you can also ask us to delete the record entirely.'],
     ['Your choices', 'You can go anonymous on leaderboards, clear local data from Account settings, and request access or deletion by contacting us.'],
     ['Retention', 'Describe how long each category of data is kept and why.']] },

@@ -138,4 +138,4 @@ function stats({ days = 30, page = '' } = {}) {
   };
 }
 
-module.exports = { middleware, record, countable, deviceOf, prune, startPruning, stats, BOT_RE };
+module.exports = { middleware, record, countable, visitorHash, deviceOf, prune, startPruning, stats, BOT_RE };

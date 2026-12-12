@@ -97,6 +97,7 @@ r.post('/auth/register', A.rateLimit('register', 10, 3600000), (req, res) => {
     email, name, A.hashPassword(password), 'fan', JSON.stringify(S.E.newState(c, now)), S.refCode(), ref ? ref.id : null, now);
   const token = A.createSession(Number(info.lastInsertRowid));
   A.setSessionCookie(res, token);
+  if (ref) { try { require('../referrals').recordSignup(req, Number(info.lastInsertRowid), ref.id, now); } catch (e) { console.error('referrals: signup not recorded', e.message); } }
   res.status(201).json({ user: S.publicUser(get('SELECT * FROM users WHERE id = ?', Number(info.lastInsertRowid))) });
 });
 r.post('/auth/login', A.rateLimit('login', 12, 600000), (req, res) => {

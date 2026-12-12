@@ -302,7 +302,7 @@ async function growth() {
   const req = ++grReq;
   const still = () => req === grReq && (location.hash || '').replace(/^#/, '') === 'growth';
   const top = head('Growth', 'Owned audience, content that needs a refresh, where you posted it and what came back. Built on the same server-side page views: no tracking scripts.') +
-    tabs('grTabs', [['subscribers', 'Subscribers'], ['content', 'Content refresh'], ['distribution', 'Distribution'], ['repurpose', 'Repurpose']], grTab);
+    tabs('grTabs', [['subscribers', 'Subscribers'], ['content', 'Content refresh'], ['distribution', 'Distribution'], ['referrals', 'Share rewards'], ['repurpose', 'Repurpose']], grTab);
   main().innerHTML = top + '<div class="panel pad dim">Loading…</div>';
   const wire = () => wireTabs('grTabs', (t) => { grTab = t; growth(); });
   wire();
@@ -372,6 +372,23 @@ async function growth() {
       await guard(() => X3API.post('/api/admin/growth/distribution', body), 'Post logged'); growth();
     };
     $$('[data-grpdel]').forEach(b => b.onclick = async () => { if (!await confirmBox('Delete this log entry?', 'The page views stay; only this attribution row is removed.', 'Delete', true)) return; await guard(() => X3API.del('/api/admin/growth/distribution/' + b.dataset.grpdel), 'Deleted'); growth(); });
+    return;
+  }
+  if (grTab === 'referrals') {
+    const d = await X3API.get('/api/admin/growth/referrals?days=30');
+    if (!still()) return;
+    const sumWhere = (f, key) => d.totals.filter(f).reduce((a, x) => a + (x[key] || 0), 0);
+    const paid = (kind) => sumWhere(x => x.kind === kind && x.status === 'paid', 'n');
+    const STATUS = { paid: 'approved', capped: 'pending', blocked_self: 'rejected', tracked: '', no_wallet: 'pending' };
+    const r = d.config;
+    main().innerHTML = top + `
+      <div class="grid g4">${[['Diamonds paid · 30d', fmt.num(sumWhere(() => true, 'diamonds')), `≈ ${fmt.usd(sumWhere(() => true, 'diamonds') * d.beansPerDiamond * d.beanUsd)} if gifted`], ['Beans paid · 30d', fmt.num(sumWhere(() => true, 'beans')), `${fmt.usd(sumWhere(() => true, 'beans') * d.beanUsd)} creator earnings`], ['Paid visits / sign-ups', `${fmt.num(paid('visit'))} / ${fmt.num(paid('signup'))}`, `${fmt.num(paid('purchase'))} first purchases`], ['Blocked as self-referral', fmt.num(sumWhere(x => x.status === 'blocked_self', 'n')), `${fmt.num(sumWhere(x => x.status === 'capped', 'n'))} over the daily cap`]].map(([k, v, sub]) => `<div class="panel kpi"><small>${k}</small><b>${v}</b><span>${sub}</span></div>`).join('')}</div>
+      <div class="panel pad" style="margin-top:16px"><h3 class="t">Current rules ${r.enabled ? '<span class="tag approved">on</span>' : '<span class="tag rejected">off</span>'}</h3><p class="note">Fans: ${r.visitDiamonds} 💎 per new visitor (max ${r.visitDailyCap}/day), ${r.signupDiamonds} 💎 per sign-up (max ${r.signupDailyCap}/day), ${r.fanPurchasePct}% of the first pack's diamonds (max ${r.fanPurchaseMaxDiamonds}). Creators: ${r.creatorPurchasePct}% of the first purchase in beans (max ${r.creatorPurchaseMaxBeans}). First purchase must be within ${r.purchaseWindowDays} days of sign-up; test-mode orders never pay. Change these in <a href="#economy">Economy</a> → Advanced overrides (JSON), under the <span class="mono">referrals</span> key, e.g. <span class="mono">{"referrals":{"enabled":false}}</span>.</p></div>
+      <h3 class="t" style="margin:22px 0 10px">Top referrers <small>30d</small></h3>
+      <div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Role</th><th>Code</th><th class="r">Visits</th><th class="r">Sign-ups</th><th class="r">Purchases</th><th class="r">Self-blocked</th><th class="r">Diamonds</th><th class="r">Beans</th></tr></thead><tbody>${d.top.map(u => `<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.role)}</td><td class="mono">${esc(u.code || '')}</td><td class="r num">${fmt.num(u.visits)}</td><td class="r num">${fmt.num(u.signups)}</td><td class="r num">${fmt.num(u.purchases)}</td><td class="r num">${u.blocked ? `<span class="tag rejected">${fmt.num(u.blocked)}</span>` : '0'}</td><td class="r num">${fmt.num(u.diamonds)}</td><td class="r num">${fmt.num(u.beans)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">No referral activity yet.</td></tr>'}</tbody></table></div>
+      <h3 class="t" style="margin:22px 0 10px">Latest events</h3>
+      <div class="panel tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Referrer</th><th>Event</th><th>Status</th><th>Detail</th><th class="r">Reward</th></tr></thead><tbody>${d.recent.map(x => `<tr><td class="dim">${fmt.date(x.created_at)}</td><td>${esc(x.referrer)} <span class="dim">· ${esc(x.role)}</span></td><td>${esc(x.kind)}</td><td><span class="tag ${STATUS[x.status] || ''}">${esc(x.status.replace('_', ' '))}</span></td><td class="mono dim">${esc(x.kind === 'visit' ? x.path : x.kind === 'purchase' ? (x.order_id || '') + (x.referred ? ' · ' + x.referred : '') : (x.referred || ''))}</td><td class="r num">${x.diamonds ? fmt.num(x.diamonds) + ' 💎' : x.beans ? fmt.num(x.beans) + ' beans' : '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nothing yet.</td></tr>'}</tbody></table></div>`;
+    wire();
     return;
   }
   /* repurpose */
