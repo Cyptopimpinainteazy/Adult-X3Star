@@ -39,6 +39,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS referral_signup_once ON referral_rewards(refer
 CREATE UNIQUE INDEX IF NOT EXISTS referral_buy_once    ON referral_rewards(referred_user_id) WHERE kind = 'purchase';
 CREATE INDEX IF NOT EXISTS referral_rewards_by_referrer ON referral_rewards(referrer_id, kind, day);
 CREATE INDEX IF NOT EXISTS referral_rewards_time ON referral_rewards(created_at DESC);
+CREATE INDEX IF NOT EXISTS pageviews_user_visitor ON pageviews(user_id, visitor, created_at);
 `);
 
 const dayOf = (now, cfg) => Math.floor((now + (cfg.dayOffsetMinutes || 0) * 60000) / DAY);
@@ -50,6 +51,16 @@ function referrerByCode(code) {
 /** Does this device/network belong to the referrer? True if they were ever seen logged in with this visitor hash. */
 function sameDevice(referrerId, visitor, now) {
   return !!(visitor && get('SELECT 1 FROM pageviews WHERE user_id = ? AND visitor = ? AND created_at > ? LIMIT 1', referrerId, visitor, now - SELF_LOOKBACK_DAYS * DAY));
+}
+/* A savepoint around "write ledger row + credit": if crediting throws, the row is rolled back with it, even when this
+   runs inside order fulfilment's transaction (which catches reward errors so the purchase stands). Without it a
+   'paid' row could commit with nothing credited, and the unique index would block the reward for good. */
+let sp = 0;
+function atomic(fn) {
+  const name = 'referral_' + (++sp);
+  db.exec(`SAVEPOINT ${name}`);
+  try { const out = fn(); db.exec(`RELEASE ${name}`); return out; }
+  catch (e) { try { db.exec(`ROLLBACK TO ${name}`); db.exec(`RELEASE ${name}`); } catch { /* outer rollback handles it */ } throw e; }
 }
 const paidToday = (referrerId, kind, day) => get("SELECT COUNT(*) AS n FROM referral_rewards WHERE referrer_id = ? AND kind = ? AND day = ? AND status = 'paid'", referrerId, kind, day).n;
 
@@ -68,13 +79,16 @@ function insert(row) {
 function fanReward(ref, kind, visitor, now, cfg, extra) {
   const r = cfg.referrals, day = dayOf(now, cfg);
   const row = { referrer_id: ref.id, kind, visitor, day, created_at: now, ...extra };
+  if (kind === 'visit' && get("SELECT 1 FROM referral_rewards WHERE kind = 'visit' AND referrer_id = ? AND visitor = ?", ref.id, visitor)) return 'duplicate';
   if (sameDevice(ref.id, visitor, now)) return insert({ ...row, status: 'blocked_self' }).changes ? 'blocked_self' : 'duplicate';
   if (ref.role !== 'fan' || !r.enabled) return insert({ ...row, status: 'tracked' }).changes ? 'tracked' : 'duplicate';
   const amount = kind === 'visit' ? r.visitDiamonds : r.signupDiamonds, cap = kind === 'visit' ? r.visitDailyCap : r.signupDailyCap;
   if (!amount || paidToday(ref.id, kind, day) >= cap) return insert({ ...row, status: 'capped' }).changes ? 'capped' : 'duplicate';
-  if (!insert({ ...row, status: 'paid', diamonds: amount }).changes) return 'duplicate';
-  creditDiamonds(ref.id, kind, amount, { visitor: kind === 'visit' ? visitor : undefined, referred: extra.referred_user_id });
-  return 'paid';
+  return atomic(() => {
+    if (!insert({ ...row, status: 'paid', diamonds: amount }).changes) return 'duplicate';
+    creditDiamonds(ref.id, kind, amount, { visitor: kind === 'visit' ? visitor : undefined, referred: extra.referred_user_id });
+    return 'paid';
+  });
 }
 
 /** Visit: called after a countable HTML page view that carried ?ref=CODE. */
@@ -127,23 +141,28 @@ function recordPurchase(order, now = Date.now()) {
     if (ref.role === 'creator') {
       const creator = get('SELECT id FROM creators WHERE user_id = ?', ref.id);
       if (!creator) return insert({ ...row, status: 'no_wallet' }).changes ? 'no_wallet' : 'duplicate';
-      if (!insert({ ...row, status: 'paid', beans: reward.beans }).changes) return 'duplicate';
-      if (reward.beans) creditBeans(creator.id, reward.beans);
-      return 'paid';
+      return atomic(() => {
+        if (!insert({ ...row, status: 'paid', beans: reward.beans }).changes) return 'duplicate';
+        if (reward.beans) creditBeans(creator.id, reward.beans);
+        return 'paid';
+      });
     }
-    if (!insert({ ...row, status: 'paid', diamonds: reward.diamonds }).changes) return 'duplicate';
-    if (reward.diamonds) creditDiamonds(ref.id, 'purchase', reward.diamonds, { referred: buyer.id });
-    return 'paid';
+    return atomic(() => {
+      if (!insert({ ...row, status: 'paid', diamonds: reward.diamonds }).changes) return 'duplicate';
+      if (reward.diamonds) creditDiamonds(ref.id, 'purchase', reward.diamonds, { referred: buyer.id });
+      return 'paid';
+    });
   });
 }
 
 /* ---------- reporting ---------- */
 function rulesFor(role, cfg = S.econConfig()) {
   const r = cfg.referrals;
-  if (!r.enabled) return { enabled: false, role };
+  if (!['fan', 'creator'].includes(role)) return { enabled: false, role, reason: 'role' };
+  if (!r.enabled) return { enabled: false, role, reason: 'paused' };
   if (role === 'creator') return { enabled: true, role, currency: 'beans', purchasePct: r.creatorPurchasePct, purchaseMaxBeans: r.creatorPurchaseMaxBeans, purchaseWindowDays: r.purchaseWindowDays, beanUsd: cfg.beanUsd };
   if (role === 'fan') return { enabled: true, role, currency: 'diamonds', visitDiamonds: r.visitDiamonds, visitDailyCap: r.visitDailyCap, signupDiamonds: r.signupDiamonds, signupDailyCap: r.signupDailyCap, purchasePct: r.fanPurchasePct, purchaseMaxDiamonds: r.fanPurchaseMaxDiamonds, purchaseWindowDays: r.purchaseWindowDays };
-  return { enabled: false, role };
+  return { enabled: false, role, reason: 'role' };
 }
 function statsFor(user, origin, now = Date.now()) {
   const cfg = S.econConfig(), day = dayOf(now, cfg);
@@ -165,6 +184,7 @@ function adminReport({ days = 30, now = Date.now() } = {}) {
     days,
     config: S.econConfig().referrals,
     beanUsd: S.econConfig().beanUsd,
+    beansPerDiamond: S.econConfig().beansPerDiamond,
     totals: all('SELECT kind, status, COUNT(*) AS n, SUM(diamonds) AS diamonds, SUM(beans) AS beans FROM referral_rewards WHERE created_at > ? GROUP BY kind, status ORDER BY kind, status', since),
     top: all(`SELECT u.id, u.name, u.role, u.ref_code AS code,
         SUM(r.kind = 'visit') AS visits, SUM(r.kind = 'signup') AS signups, SUM(r.kind = 'purchase') AS purchases,

@@ -200,3 +200,40 @@ test('/api/referrals/me reports real counts; admin report is admin-only', async 
   assert.ok(report.totals.some(t => t.status === 'blocked_self'));
   assert.equal(typeof report.beanUsd, 'number');
 });
+
+test('purchase reward math: no float drift, zero bean rate pays nothing, fractional settings rejected', () => {
+  const cfg = S.econConfig();
+  assert.equal(S.E.referralPurchaseReward(cfg, 'creator', 2.32, 0).beans, 29, '$2.32 × 10% ÷ $0.008 = 29 beans exactly');
+  assert.equal(S.E.referralPurchaseReward({ ...cfg, beanUsd: 0 }, 'creator', 99.99, 0).beans, 0);
+  assert.equal(S.E.referralPurchaseReward(cfg, 'fan', 0.99, 60).diamonds, 6);
+  for (const bad of [{ visitDiamonds: 2.5 }, { visitDailyCap: 2.5 }, { purchaseWindowDays: 0.5 }, { creatorPurchaseMaxBeans: 10.1 }]) {
+    assert.throws(() => S.setEconOverrides({ ...S.econOverrides(), referrals: bad }), /whole number/, JSON.stringify(bad));
+  }
+  S.setEconOverrides({ ...S.econOverrides(), referrals: { fanPurchasePct: 12.5 } });    // percentages may be fractional
+  S.setEconOverrides({ ...S.econOverrides(), referrals: {} });
+});
+
+test('a failed credit inside order fulfilment leaves no paid row behind, so the reward can still be paid', async () => {
+  const { user: fan } = await register();
+  const { user: buyer } = await register({ ref: fan.ref_code });
+  const order = 'ord_' + crypto.randomBytes(6).toString('hex');
+  D.run("INSERT INTO orders (id, user_id, pack_id, usd, provider, status, test, created_at) VALUES (?,?,?,?,?,?,?,?)", order, buyer.id, 'd980', 14.99, 'provider', 'paid', 0, Date.now());
+  const real = S.withEcon;
+  S.withEcon = () => { throw new Error('simulated credit failure'); };
+  try {
+    D.tx(() => { assert.throws(() => R.recordPurchase(D.get('SELECT * FROM orders WHERE id = ?', order)), /simulated/); });
+  } finally { S.withEcon = real; }
+  assert.equal(rows(fan.id, 'purchase').length, 0, 'the ledger row was rolled back with the failed credit');
+  const before = diamondsOf(fan.id);
+  assert.equal(R.recordPurchase(D.get('SELECT * FROM orders WHERE id = ?', order)), 'paid');
+  assert.equal(diamondsOf(fan.id), before + 98);
+});
+
+test('paused rewards are reported as paused, not as an ineligible role', () => {
+  S.setEconOverrides({ ...S.econOverrides(), referrals: { enabled: false } });
+  try {
+    assert.deepEqual(R.rulesFor('fan'), { enabled: false, role: 'fan', reason: 'paused' });
+    assert.deepEqual(R.rulesFor('creator'), { enabled: false, role: 'creator', reason: 'paused' });
+  } finally { S.setEconOverrides({ ...S.econOverrides(), referrals: {} }); }
+  assert.deepEqual(R.rulesFor('agent'), { enabled: false, role: 'agent', reason: 'role' });
+});

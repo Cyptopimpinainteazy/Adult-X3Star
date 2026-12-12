@@ -93,8 +93,8 @@
         bar.querySelectorAll('[data-copy-link]').forEach(b => { b.dataset.copyLink = withRef(b.dataset.copyLink); });
         bar.querySelectorAll('[data-native-share]').forEach(b => { b.dataset.nativeShare = withRef(b.dataset.nativeShare); });
         const r = me.rules, note = document.createElement('p'); note.className = 'fine share-earn';
-        if (r && r.enabled && r.currency === 'diamonds') note.textContent = `Your shares carry your link: ${r.visitDiamonds} 💎 per new visitor, ${r.signupDiamonds} 💎 per sign-up, plus ${r.purchasePct}% of their first diamond pack.`;
-        else if (r && r.enabled && r.currency === 'beans') note.textContent = `Your shares carry your link: earn ${r.purchasePct}% in beans when a fan you bring makes their first purchase.`;
+        if (r && r.enabled && r.currency === 'diamonds') note.textContent = `Your shares carry your link: ${r.visitDiamonds} 💎 per new visitor, ${r.signupDiamonds} 💎 per sign-up, plus ${r.purchasePct}% of their first diamond pack if they buy within ${r.purchaseWindowDays} days.`;
+        else if (r && r.enabled && r.currency === 'beans') note.textContent = `Your shares carry your link: earn ${r.purchasePct}% in beans when a fan you bring makes their first purchase within ${r.purchaseWindowDays} days.`;
         else return;
         bar.appendChild(note);
       });

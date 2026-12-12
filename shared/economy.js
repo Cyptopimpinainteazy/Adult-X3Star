@@ -678,8 +678,12 @@
    *  Fans earn diamonds; creators earn beans, since beans are creator earnings that cash out. */
   function referralPurchaseReward(cfg, kind, usd, baseDiamonds) {
     const r = cfg.referrals || {};
-    if (kind === 'creator') return { beans: Math.min(r.creatorPurchaseMaxBeans || 0, Math.floor((Number(usd) || 0) * (r.creatorPurchasePct || 0) / 100 / cfg.beanUsd)), diamonds: 0 };
-    return { diamonds: Math.min(r.fanPurchaseMaxDiamonds || 0, Math.floor((Number(baseDiamonds) || 0) * (r.fanPurchasePct || 0) / 100)), beans: 0 };
+    const down = (x) => Number.isFinite(x) && x > 0 ? Math.floor(Math.round(x * 1e6) / 1e6) : 0;   // no float drift ($2.32 → 29, not 28)
+    if (kind === 'creator') {
+      if (!(cfg.beanUsd > 0)) return { beans: 0, diamonds: 0 };                                     // no bean rate, no bean payout
+      return { beans: Math.min(r.creatorPurchaseMaxBeans || 0, down((Number(usd) || 0) * (r.creatorPurchasePct || 0) / 100 / cfg.beanUsd)), diamonds: 0 };
+    }
+    return { diamonds: Math.min(r.fanPurchaseMaxDiamonds || 0, down((Number(baseDiamonds) || 0) * (r.fanPurchasePct || 0) / 100)), beans: 0 };
   }
   function localHour(now, cfg) { return new Date(now + (cfg.dayOffsetMinutes || 0) * 60000).getUTCHours(); }
   function warStatus(cfg, now) {

@@ -34,7 +34,11 @@ function validateEcon(c) {
   validateGame(c, pos);
   const r = c.referrals || {};
   if (typeof r.enabled !== 'boolean') throw Object.assign(new Error('referrals.enabled must be true or false'), { status: 400, code: 'bad_config' });
-  ['visitDiamonds', 'visitDailyCap', 'signupDiamonds', 'signupDailyCap', 'purchaseWindowDays', 'fanPurchasePct', 'fanPurchaseMaxDiamonds', 'creatorPurchasePct', 'creatorPurchaseMaxBeans'].forEach(k => pos(r[k], `referrals.${k}`));
+  ['fanPurchasePct', 'creatorPurchasePct'].forEach(k => pos(r[k], `referrals.${k}`));
+  // Amounts, caps and the window are counts: a fraction would credit part of a diamond or allow an extra reward.
+  ['visitDiamonds', 'visitDailyCap', 'signupDiamonds', 'signupDailyCap', 'purchaseWindowDays', 'fanPurchaseMaxDiamonds', 'creatorPurchaseMaxBeans'].forEach(k => {
+    if (!Number.isInteger(r[k]) || r[k] < 0) throw Object.assign(new Error(`referrals.${k} must be a whole number of 0 or more`), { status: 400, code: 'bad_config' });
+  });
   if (r.fanPurchasePct > 100 || r.creatorPurchasePct > 100) throw Object.assign(new Error('referral purchase percentages cannot exceed 100'), { status: 400, code: 'bad_config' });
 }
 /** Daily missions, Heat chests, fan clubs and PK rush settings. */
