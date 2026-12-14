@@ -7,7 +7,11 @@
 ```bash
 node server.js
 ```
-Then open `index.html` (or serve the directory). Demo accounts are on the login screen.
+Then open `index.html` (or serve the directory). Demo accounts are on the login screen (password: demo).
+
+## Latest increments
+- Demo passwords hashed with scrypt (login still "demo")
+- Instructors and admins have a Content Editor view that posts to the RBAC-protected lesson endpoint
 
 ## What is implemented
 - Full layout and navigation (Electric Violet)
