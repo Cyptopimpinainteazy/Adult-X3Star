@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://x3star.app/schemas/likeness-consent.schema.json",
+  "title": "LikenessConsent",
+  "description": "Consent for the verified uploader's OWN face only. Created only after 18+ identity verification and a liveness selfie that face-matches every reference photo. No third-party/celebrity path.",
+  "type": "object",
+  "required": ["id", "kind", "wallet", "identityVerificationId", "ageVerified", "livenessMethod", "livenessCaptureHash", "referenceSetHash", "referencePhotoHashes", "matchScore", "matchModel", "consentTextVersion", "consentedAt", "status"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^lc_" },
+    "kind": { "const": "likeness" },
+    "wallet": { "type": "string", "pattern": "^0x[0-9a-f]{40}$" },
+    "identityVerificationId": { "type": "string" },
+    "ageVerified": { "const": true },
+    "livenessMethod": { "const": "selfie_liveness" },
+    "livenessCaptureHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "referenceSetHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "referencePhotoHashes": { "type": "array", "minItems": 5, "maxItems": 20, "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" } },
+    "matchScore": { "type": "number", "minimum": 0, "maximum": 1 },
+    "matchModel": { "type": "string" },
+    "consentTextVersion": { "type": "string" },
+    "consentedAt": { "type": "integer" },
+    "revokedAt": { "type": ["integer", "null"] },
+    "revokeReason": { "type": ["string", "null"] },
+    "status": { "enum": ["active", "revoked"] }
+  }
+}

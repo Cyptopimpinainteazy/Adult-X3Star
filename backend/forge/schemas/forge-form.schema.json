@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://x3star.app/schemas/forge-form.schema.json",
+  "title": "ForgeForm",
+  "type": "object",
+  "required": ["id", "ownerWallet", "version", "name", "kind", "source", "morph", "pipeline", "status", "createdAt", "updatedAt"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^ff_[0-9a-f-]{36}$" },
+    "ownerWallet": { "type": "string", "pattern": "^0x[0-9a-f]{40}$" },
+    "version": { "type": "integer", "minimum": 1 },
+    "currentVersion": { "type": "integer", "minimum": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "kind": { "enum": ["synthetic", "likeness"], "description": "likeness = the owner's OWN verified face. No third-party or celebrity likeness exists." },
+    "source": { "enum": ["prompt", "photos"] },
+    "prompt": { "type": ["string", "null"], "maxLength": 2000 },
+    "negativePrompt": { "type": ["string", "null"], "maxLength": 2000 },
+    "morph": { "$ref": "#/$defs/BodyMorph" },
+    "pipeline": {
+      "type": "object",
+      "required": ["workflow"],
+      "properties": {
+        "workflow": { "enum": ["x3star-realtime-morph@1", "x3star-forge-preview@1"] },
+        "instantIdWeight": { "type": "number", "minimum": 0, "maximum": 1.5 },
+        "controlnet": { "type": "array", "items": { "enum": ["openpose", "depth", "canny"] } },
+        "seed": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "likenessConsentId": { "type": ["string", "null"], "pattern": "^lc_" },
+    "voiceConsentId": { "type": ["string", "null"], "pattern": "^vc_" },
+    "voiceProfileId": { "type": ["string", "null"] },
+    "referenceSetHash": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "sha256 pointer only; images are never stored in the form or its metadata" },
+    "status": { "enum": ["draft", "active", "suspended", "revoked"] },
+    "pinned": {
+      "type": ["object", "null"],
+      "properties": { "metadataHash": { "type": "string" }, "ipfsCid": { "type": ["string", "null"] }, "arweaveTx": { "type": ["string", "null"] } }
+    },
+    "createdAt": { "type": "integer" },
+    "updatedAt": { "type": "integer" }
+  },
+  "allOf": [
+    { "if": { "properties": { "kind": { "const": "likeness" } } }, "then": { "required": ["likenessConsentId"], "properties": { "likenessConsentId": { "type": "string" }, "source": { "const": "photos" } } } }
+  ],
+  "$defs": {
+    "BodyMorph": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bust": { "type": "number", "minimum": -1, "maximum": 1 },
+        "hips": { "type": "number", "minimum": -1, "maximum": 1 },
+        "glutes": { "type": "number", "minimum": -1, "maximum": 1 },
+        "waist": { "type": "number", "minimum": -1, "maximum": 1 },
+        "height": { "type": "number", "minimum": -1, "maximum": 1 },
+        "muscle": { "type": "number", "minimum": -1, "maximum": 1 },
+        "skinTone": { "type": "string", "maxLength": 40 },
+        "skinTexture": { "type": "string", "maxLength": 40 },
+        "species": { "enum": ["human", "alien", "demon", "elf", "android", "custom"] },
+        "extraLimbs": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "features": { "type": "array", "uniqueItems": true, "items": { "enum": ["horns", "tail", "wings", "glowing_eyes", "pointed_ears", "tentacles", "fur", "scales", "halo", "extra_eyes"] } }
+      }
+    }
+  }
+}

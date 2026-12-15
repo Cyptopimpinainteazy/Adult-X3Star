@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://x3star.app/schemas/miner-job.schema.json",
+  "title": "MinerJob",
+  "description": "Job a Cum Node miner pulls from an adult.* queue (GET /api/forge/miner/jobs/pull, Ed25519-signed). Miners MUST: run it in the isolated adult worker container, heartbeat at least every 2 s (consents are re-checked server-side), stop + wipe job media + ack immediately when heartbeat returns continue=false or a cancel control, download media only via /miner/jobs/{id}/media into a per-job tmp dir, and never persist inputs or outputs beyond the job.",
+  "type": "object",
+  "required": [
+    "jobId",
+    "queue",
+    "kind",
+    "gpu",
+    "inputs",
+    "deadline",
+    "status"
+  ],
+  "properties": {
+    "jobId": {
+      "type": "string",
+      "pattern": "^job_"
+    },
+    "queue": {
+      "enum": [
+        "adult.morph.v1",
+        "adult.voice.v1",
+        "adult.forge-preview.v1"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "forge.preview",
+        "morph.keyframe",
+        "morph.stream",
+        "voice.enroll",
+        "voice.stream"
+      ]
+    },
+    "gpu": {
+      "type": "object",
+      "required": [
+        "min_vram_gb",
+        "min_compute_capability",
+        "cuda"
+      ],
+      "properties": {
+        "min_vram_gb": {
+          "type": "number"
+        },
+        "min_compute_capability": {
+          "type": "string",
+          "examples": [
+            "7.5",
+            "8.6",
+            "8.9"
+          ]
+        },
+        "cuda": {
+          "type": "string"
+        },
+        "est_runtime_s": {
+          "type": "number",
+          "description": "0 = streaming / until session ends"
+        }
+      }
+    },
+    "consentRef": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Required for any job touching a real face or voice. Token = HMAC(consentId.kind.expiresAt).",
+      "required": [
+        "consentId",
+        "kind",
+        "token",
+        "expiresAt"
+      ],
+      "properties": {
+        "consentId": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "likeness",
+            "voice"
+          ]
+        },
+        "token": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "integer"
+        }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "media": {
+          "type": "array",
+          "description": "Consented inputs. Only names + sha256 are sent; bytes come from the signed media route.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "sha256"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "status": {
+      "enum": [
+        "queued",
+        "running",
+        "submitted",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "cancelReason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "deadline": {
+      "type": "integer"
+    },
+    "createdAt": {
+      "type": "integer"
+    },
+    "minerId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^cn_"
+    }
+  }
+}

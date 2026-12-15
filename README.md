@@ -320,6 +320,23 @@ node backend/cb-proxy-example.js
 
 Open `frontend/x3star_landing.html` locally or serve it.
 
+### Prompt Forge + Voice (adult, opt-in, isolated)
+
+Separate services, off by default (`FORGE_ADULT_ENABLED=1`), never mounted into the marketplace. Real-person likeness and voice are for the verified uploader only, gated by consent. See [`docs/architecture/forge-voice.md`](docs/architecture/forge-voice.md).
+
+```bash
+# Prompt Forge API (Node >= 22.13)
+cd backend/forge && npm install && npm test
+FORGE_ADULT_ENABLED=1 node server.js
+
+# Voice service (Python >= 3.10)
+cd services/voice && pip install -r requirements.txt && python -m pytest -q
+
+# Cum Node miner (adult.* queues are off unless the operator opts in)
+cd miner/cum-node && pip install -e ".[dev]" && cum-node probe && python -m pytest -q
+docker compose -f miner/cum-node/docker-compose.dev.yml up --build   # forge + voice + cum-node, dev stubs
+```
+
 ### Repo
 
 https://github.com/Cyptopimpinainteazy/Adult-X3Star

@@ -1,0 +1,96 @@
+{
+  "_meta": {
+    "name": "x3star-realtime-morph@1",
+    "format": "ComfyUI API (prompt) format skeleton. Node ids are strings; links are [node_id, output_index].",
+    "custom_nodes": [
+      "cubiq/ComfyUI_InstantID",
+      "Fannovel16/comfyui_controlnet_aux",
+      "Gourieff/comfyui-reactor-node",
+      "kijai/ComfyUI-LivePortraitKJ",
+      "x3star/comfyui-x3-nodes (to build: X3ForgeFormLoader, X3ConsentGate, X3MorphPromptBuilder, X3StreamFrameIn, X3StreamFrameOut)"
+    ],
+    "tiers": {
+      "keyframe": "nodes 10-31: runs once per session start and per mid-stream switch (~1-3 s on a 4090, ~4-8 s on a 3060 12GB). Produces the avatar keyframe in the form's body/species/features.",
+      "realtime": "nodes 40-43: runs per frame. LivePortrait drives the keyframe with the creator's live webcam motion (25-30 fps @512px on RTX 4090, ~15 fps on 3060)."
+    },
+    "likeness_branch": "Nodes 20-23 and 31 only execute when form.kind == 'likeness'. X3ForgeFormLoader outputs an empty identity and the branch is bypassed for synthetic forms.",
+    "consent": "X3ConsentGate (node 2) calls GET /api/forge/internal/consent/{id}/check before the keyframe tier and the miner heartbeat every 2 s; on invalid it raises and the job stops. No likeness node can run without it."
+  },
+  "1": {
+    "class_type": "X3StreamFrameIn",
+    "_title": "Live creator webcam frame (from morph.stream job input)",
+    "inputs": { "session_id": "${job.inputs.sessionId}", "width": 512, "height": 512 }
+  },
+  "2": {
+    "class_type": "X3ConsentGate",
+    "_title": "Hard stop unless consent valid (likeness forms) - checked per keyframe + heartbeat",
+    "inputs": { "consent_ref": "${job.consentRef}", "forge_url": "${env.FORGE_URL}", "kind": "likeness", "required_if_kind": "likeness" }
+  },
+  "3": {
+    "class_type": "X3ForgeFormLoader",
+    "_title": "INTEGRATION POINT: saved Forge form -> pipeline params",
+    "inputs": {
+      "form_id": "${job.inputs.formId}",
+      "version": "${job.inputs.version}",
+      "consent_gate": ["2", 0],
+      "_outputs": ["IDENTITY_REF (encrypted-store key, empty for synthetic)", "MORPH (BodyMorph JSON)", "PROMPT (string)", "NEGATIVE (string)", "PIPELINE (instantIdWeight, controlnet[], seed)", "KIND"]
+    }
+  },
+  "4": {
+    "class_type": "X3MorphPromptBuilder",
+    "_title": "BodyMorph sliders/species/features -> weighted prompt tokens + LoRA list",
+    "inputs": { "morph": ["3", 1], "prompt": ["3", 2], "negative": ["3", 3] }
+  },
+  "10": {
+    "class_type": "CheckpointLoaderSimple",
+    "_title": "SDXL base (pick a checkpoint whose license allows your use) + Lightning/LCM LoRA for few-step",
+    "inputs": { "ckpt_name": "sdxl_base_or_finetune.safetensors" }
+  },
+  "11": { "class_type": "LoraLoader", "inputs": { "model": ["10", 0], "clip": ["10", 1], "lora_name": "sdxl_lightning_4step_lora.safetensors", "strength_model": 1.0, "strength_clip": 1.0 } },
+  "12": { "class_type": "CLIPTextEncode", "_title": "positive", "inputs": { "clip": ["11", 1], "text": ["4", 0] } },
+  "13": { "class_type": "CLIPTextEncode", "_title": "negative", "inputs": { "clip": ["11", 1], "text": ["4", 1] } },
+  "14": { "class_type": "DWPreprocessor", "_title": "pose from live frame", "inputs": { "image": ["1", 0], "detect_hand": "enable", "detect_body": "enable", "detect_face": "enable", "resolution": 512 } },
+  "15": { "class_type": "DepthAnythingV2Preprocessor", "inputs": { "image": ["1", 0], "resolution": 512 } },
+  "16": { "class_type": "ControlNetLoader", "inputs": { "control_net_name": "controlnet-openpose-sdxl.safetensors" } },
+  "17": { "class_type": "ControlNetLoader", "inputs": { "control_net_name": "controlnet-depth-sdxl.safetensors" } },
+  "20": { "class_type": "InstantIDModelLoader", "_title": "[likeness only]", "inputs": { "instantid_file": "ip-adapter.bin" } },
+  "21": { "class_type": "InstantIDFaceAnalysis", "_title": "[likeness only]", "inputs": { "provider": "CUDA" } },
+  "22": { "class_type": "X3IdentityImageFromRef", "_title": "[likeness only] decrypt the CONSENTED reference set in-memory", "inputs": { "identity_ref": ["3", 0], "consent_gate": ["2", 0] } },
+  "23": {
+    "class_type": "ApplyInstantID",
+    "_title": "[likeness only] owner's own face identity",
+    "inputs": {
+      "instantid": ["20", 0], "insightface": ["21", 0], "control_net": ["16", 0], "image": ["22", 0],
+      "model": ["11", 0], "positive": ["12", 0], "negative": ["13", 0], "image_kps": ["14", 0],
+      "weight": "${form.pipeline.instantIdWeight|0.8}", "start_at": 0.0, "end_at": 1.0
+    }
+  },
+  "24": {
+    "class_type": "ControlNetApplyAdvanced",
+    "_title": "depth (stacked on InstantID output for likeness, on 12/13 for synthetic)",
+    "inputs": { "positive": ["23", 1], "negative": ["23", 2], "control_net": ["17", 0], "image": ["15", 0], "strength": 0.5, "start_percent": 0.0, "end_percent": 0.8 }
+  },
+  "25": { "class_type": "EmptyLatentImage", "inputs": { "width": 768, "height": 1024, "batch_size": 1 } },
+  "26": {
+    "class_type": "KSampler",
+    "inputs": { "model": ["23", 0], "positive": ["24", 0], "negative": ["24", 1], "latent_image": ["25", 0], "seed": "${form.pipeline.seed|0}", "steps": 4, "cfg": 1.5, "sampler_name": "euler", "scheduler": "sgm_uniform", "denoise": 1.0 }
+  },
+  "27": { "class_type": "VAEDecode", "inputs": { "samples": ["26", 0], "vae": ["10", 2] } },
+  "31": {
+    "class_type": "ReActorFaceSwap",
+    "_title": "[likeness only] identity lock / restore on the keyframe - source is ONLY the consented reference",
+    "inputs": { "enabled": "${form.kind == 'likeness'}", "input_image": ["27", 0], "source_image": ["22", 0], "swap_model": "inswapper_128.onnx", "facedetection": "retinaface_resnet50", "face_restore_model": "GFPGANv1.4.pth", "face_restore_visibility": 0.8, "codeformer_weight": 0.5 }
+  },
+  "40": { "class_type": "DownloadAndLoadLivePortraitModels", "inputs": { "precision": "fp16", "mode": "human" } },
+  "41": { "class_type": "LivePortraitCropper", "inputs": { "pipeline": ["40", 0], "source_image": ["31", 0], "dsize": 512, "scale": 2.3 } },
+  "42": {
+    "class_type": "LivePortraitProcess",
+    "_title": "REALTIME: drive the keyframe avatar with the live webcam frame",
+    "inputs": { "pipeline": ["40", 0], "crop_info": ["41", 1], "source_image": ["31", 0], "driving_images": ["1", 0], "lip_zero": false, "relative_motion_mode": "relative", "stitching": true }
+  },
+  "43": {
+    "class_type": "X3StreamFrameOut",
+    "_title": "publish frame with pts on the shared session clock (voice service aligns to it)",
+    "inputs": { "image": ["42", 0], "session_id": "${job.inputs.sessionId}", "pts_source": ["1", 1], "on_switch_form": "regen keyframe tier (nodes 3-31) then crossfade over transitionMs" }
+  }
+}

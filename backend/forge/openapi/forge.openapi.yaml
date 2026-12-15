@@ -1,0 +1,455 @@
+openapi: 3.1.0
+info:
+  title: x3STAR Prompt Forge API (adult, opt-in)
+  version: 0.1.0
+  description: |
+    Isolated adult character-form service. Separate process, port, DB file and job queues from the
+    marketplace API. Off unless FORGE_ADULT_ENABLED=1.
+
+    Rules enforced by every route:
+    - Wallet signature auth (EIP-191) on all creator routes.
+    - 18+ identity verification + explicit adult opt-in before any form/consent/session route.
+    - Real-person likeness and voice are the verified uploader's OWN only. Every route that ingests
+      face photos or voice clips, and every load/session of such a form, checks a valid
+      LikenessConsent / VoiceConsent owned by the caller. There is no celebrity / third-party path.
+    - Pinned metadata holds hashes and pointers only, never images, audio or embeddings.
+
+    Errors: `{ "error": { "code": "snake_case", "message": "..." } }`.
+servers:
+  - url: http://127.0.0.1:3010/api/forge
+security:
+  - walletSig: []
+tags:
+  - name: identity
+  - name: consent
+  - name: forms
+  - name: sessions
+  - name: takedown
+  - name: internal
+  - name: miner
+
+paths:
+  /health:
+    get:
+      security: []
+      responses: { '200': { description: OK } }
+
+  /me:
+    get:
+      tags: [identity]
+      responses: { '200': { description: Profile, content: { application/json: { schema: { type: object, properties: { profile: { $ref: '#/components/schemas/CreatorProfile' } } } } } } }
+
+  /identity/verify:
+    post:
+      tags: [identity]
+      summary: Record 18+ verification from the KYC/age vendor (no ID documents stored)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [providerToken], properties: { providerToken: { type: string } } } } } }
+      responses:
+        '200': { description: Verified }
+        '403': { $ref: '#/components/responses/Error', description: under_18 }
+        '501': { $ref: '#/components/responses/Error' }
+
+  /opt-in:
+    post:
+      tags: [identity]
+      summary: Explicit adult-features opt-in (18+ required)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [accept, termsVersion], properties: { accept: { const: true }, termsVersion: { type: string } } } } } }
+      responses: { '200': { description: Opted in }, '403': { $ref: '#/components/responses/Error' } }
+    delete:
+      tags: [identity]
+      responses: { '200': { description: Opted out } }
+
+  /consent/likeness:
+    post:
+      tags: [consent]
+      summary: Create a LikenessConsent for YOUR OWN face (liveness selfie must match every photo)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [livenessSelfie, photos, accept, consentTextVersion]
+              properties:
+                livenessSelfie: { type: string, format: binary }
+                photos: { type: array, minItems: 5, maxItems: 20, items: { type: string, format: binary } }
+                accept: { const: 'true' }
+                consentTextVersion: { type: string }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { consent: { $ref: './../schemas/likeness-consent.schema.json' } } } } } }
+        '422': { $ref: '#/components/responses/Error', description: liveness_failed | face_mismatch }
+        '501': { $ref: '#/components/responses/Error', description: face matcher not configured }
+
+  /consent/voice/challenge:
+    post:
+      tags: [consent]
+      summary: Get a random liveness phrase to read aloud (valid 5 min)
+      responses: { '200': { description: Phrase, content: { application/json: { schema: { type: object, properties: { phrase: { type: string }, expiresInMs: { type: integer } } } } } } }
+
+  /consent/voice:
+    post:
+      tags: [consent]
+      summary: Create a VoiceConsent for YOUR OWN voice (spoken phrase must speaker-match the clip)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [livenessAudio, referenceClip, accept, consentTextVersion]
+              properties:
+                livenessAudio: { type: string, format: binary }
+                referenceClip: { type: string, format: binary, description: ~6 s clean speech }
+                accept: { const: 'true' }
+                consentTextVersion: { type: string }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { consent: { $ref: './../schemas/voice-consent.schema.json' } } } } } }
+        '409': { $ref: '#/components/responses/Error', description: challenge_expired }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /consent/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [consent]
+      responses: { '200': { description: Consent }, '404': { $ref: '#/components/responses/Error' } }
+
+  /consent/{id}/revoke:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [consent]
+      summary: Revoke; cascades to forms (revoked), miner jobs (cancelled), live sessions (killed), voice embeddings (purged)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reason: { type: string } } } } } }
+      responses:
+        '200':
+          description: Cascade result
+          content: { application/json: { schema: { $ref: '#/components/schemas/RevokeResult' } } }
+
+  /forms:
+    get:
+      tags: [forms]
+      responses: { '200': { description: Your forms, content: { application/json: { schema: { type: object, properties: { forms: { type: array, items: { $ref: './../schemas/forge-form.schema.json' } } } } } } } }
+    post:
+      tags: [forms]
+      summary: Create a fully synthetic form from a text prompt (prompt screened for minors and real people)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, prompt]
+              properties:
+                name: { type: string }
+                prompt: { type: string }
+                negativePrompt: { type: string }
+                morph: { $ref: './../schemas/forge-form.schema.json#/$defs/BodyMorph' }
+                pipeline: { type: object }
+      responses:
+        '201': { $ref: '#/components/responses/FormCreated' }
+        '422': { $ref: '#/components/responses/Error', description: prompt_minor | prompt_real_person }
+
+  /forms/from-photos:
+    post:
+      tags: [forms]
+      summary: Create a likeness form from 5-20 photos of YOURSELF (valid LikenessConsent required)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, likenessConsentId, photos]
+              properties:
+                name: { type: string }
+                likenessConsentId: { type: string }
+                photos: { type: array, minItems: 5, maxItems: 20, items: { type: string, format: binary } }
+                livenessSelfie: { type: string, format: binary, description: required if photos are not the consent's verified set }
+                prompt: { type: string }
+                morph: { type: string, description: JSON BodyMorph }
+                pipeline: { type: string, description: JSON pipeline }
+      responses:
+        '201': { $ref: '#/components/responses/FormCreated' }
+        '403': { $ref: '#/components/responses/Error', description: consent_required | consent_invalid | consent_not_owner }
+        '410': { $ref: '#/components/responses/Error', description: consent_revoked }
+        '422': { $ref: '#/components/responses/Error', description: liveness_required | face_mismatch }
+
+  /forms/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [forms]
+      summary: Wallet-gated load (consents re-checked)
+      parameters: [{ name: version, in: query, schema: { type: integer, minimum: 1 } }]
+      responses:
+        '200': { description: Form, content: { application/json: { schema: { type: object, properties: { form: { $ref: './../schemas/forge-form.schema.json' } } } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error', description: form_revoked | form_suspended | consent_revoked }
+    put:
+      tags: [forms]
+      summary: Save = append a new immutable version
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string }, prompt: { type: string }, negativePrompt: { type: string }, morph: { type: object }, pipeline: { type: object } } } } } }
+      responses: { '200': { description: New version } }
+
+  /forms/{id}/versions:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [forms]
+      responses: { '200': { description: Version list } }
+
+  /forms/{id}/voice:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [forms]
+      summary: Attach your own enrolled voice (valid VoiceConsent required)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [voiceConsentId, voiceProfileId], properties: { voiceConsentId: { type: string }, voiceProfileId: { type: string } } } } } }
+      responses: { '200': { description: New version with voice } }
+
+  /forms/{id}/metadata:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [forms]
+      summary: Preview the soulbound-style metadata that would be pinned
+      responses: { '200': { description: Metadata, content: { application/json: { schema: { type: object, properties: { meta: { $ref: '#/components/schemas/FormMetadata' }, metadataHash: { type: string } } } } } } }
+
+  /forms/{id}/mint:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [forms]
+      summary: Pin metadata to IPFS + Arweave (hashes/pointers only); optional ERC-5192 soulbound token uses tokenURI
+      requestBody: { content: { application/json: { schema: { type: object, properties: { version: { type: integer } } } } } }
+      responses:
+        '200': { description: Pinned, content: { application/json: { schema: { type: object, properties: { metadata: { $ref: '#/components/schemas/FormMetadata' }, metadataHash: { type: string }, ipfsCid: { type: string }, arweaveTx: { type: string }, tokenURI: { type: string } } } } } }
+        '501': { $ref: '#/components/responses/Error', description: pinning not configured }
+
+  /sessions:
+    post:
+      tags: [sessions]
+      summary: Start a live morph session (enqueues morph.stream on adult.morph.v1, voice.stream if a voice is attached)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [formId], properties: { formId: { type: string }, version: { type: integer } } } } } }
+      responses: { '201': { description: Session + jobs } }
+
+  /sessions/{id}/switch:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [sessions]
+      summary: Mid-stream form switch (target form fully consent-checked; sent to the miner as a control message)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [formId], properties: { formId: { type: string }, version: { type: integer }, transitionMs: { type: integer, minimum: 0, maximum: 5000, default: 400 } } } } } }
+      responses: { '200': { description: Switched }, '409': { $ref: '#/components/responses/Error' }, '410': { $ref: '#/components/responses/Error' } }
+
+  /sessions/{id}/end:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [sessions]
+      responses: { '200': { description: Ended } }
+
+  /takedown:
+    post:
+      tags: [takedown]
+      security: []
+      summary: Public takedown report. Likeness/voice forms are suspended immediately pending review.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                formId: { type: string }
+                consentId: { type: string }
+                reason: { enum: [my_likeness_without_consent, my_voice_without_consent, minor_depicted, other] }
+                contact: { type: string }
+      responses: { '202': { description: Accepted } }
+
+  /internal/consent/{id}/check:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: wallet, in: query, schema: { type: string } }, { name: kind, in: query, schema: { enum: [likeness, voice] } }]
+    get:
+      tags: [internal]
+      security: [{ internalToken: [] }]
+      responses: { '200': { description: '{ valid, code?, consent? }' } }
+
+  /miner/nodes/register:
+    post:
+      tags: [miner]
+      security: [{ enrollToken: [], nodeSig: [] }]
+      summary: Register a Cum Node (operator enrollment token + Ed25519 proof of key possession; idempotent)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [publicKey], properties: { publicKey: { type: string, description: base64 raw 32-byte Ed25519 key }, label: { type: string } } } } } }
+      responses: { '201': { description: Registered }, '200': { description: Already registered }, '400': { $ref: '#/components/responses/Error', description: node_id_mismatch | bad_public_key }, '401': { $ref: '#/components/responses/Error' } }
+
+  /miner/nodes/me:
+    get: { tags: [miner], security: [{ nodeSig: [] }], responses: { '200': { description: Node record } } }
+
+  /miner/nodes/me/capabilities:
+    put:
+      tags: [miner]
+      security: [{ nodeSig: [] }]
+      summary: Advertise GPU + runners. `dev:true` is honoured only when FORGE_DEV_STUBS=1.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { gpu: { type: [object, 'null'], properties: { name: { type: string }, vram_gb: { type: number }, compute_capability: { type: string }, cuda: { type: [string, 'null'] }, count: { type: integer } } }, dev: { type: boolean }, runners: { type: array, items: { enum: [forge.preview, morph.keyframe, morph.stream, voice.enroll, voice.stream] } }, software: { type: object }, version: { type: string } } } } } }
+      responses: { '200': { description: Stored } }
+
+  /miner/nodes/me/queues:
+    put:
+      tags: [miner]
+      security: [{ nodeSig: [] }]
+      summary: Opt in to queues. adult.* requires adultOptIn=true and the current adult node operator terms version.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [queues], properties: { queues: { type: array, items: { enum: [adult.morph.v1, adult.voice.v1, adult.forge-preview.v1] } }, adultOptIn: { type: boolean }, termsVersion: { type: string } } } } } }
+      responses: { '200': { description: Stored }, '403': { $ref: '#/components/responses/Error', description: adult_opt_in_required } }
+
+  /miner/jobs/pull:
+    get:
+      tags: [miner]
+      security: [{ nodeSig: [] }]
+      summary: Assign the oldest job this node can run (opted-in queue, GPU minimums, runner kinds, consents valid)
+      parameters: [{ name: queue, in: query, required: true, schema: { enum: [adult.morph.v1, adult.voice.v1, adult.forge-preview.v1] } }]
+      responses:
+        '200': { description: 'Job (media listed as name + sha256; private-store keys never leave Forge)', content: { application/json: { schema: { type: object, properties: { job: { $ref: './../schemas/miner-job.schema.json' }, heartbeatIntervalMs: { type: integer } } } } } }
+        '204': { description: No job }
+        '403': { $ref: '#/components/responses/Error', description: queue_not_opted_in }
+
+  /miner/jobs/{id}/heartbeat:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [miner]
+      security: [{ nodeSig: [] }]
+      summary: At least every 2 s. Re-checks every consent on the job. Node MUST stop, wipe and ack when continue=false.
+      requestBody: { content: { application/json: { schema: { type: object, properties: { state: { type: string }, progress: { type: [integer, 'null'] }, consentToken: { type: [string, 'null'] } } } } } }
+      responses: { '200': { description: '{ continue, reason?, controls[{seq, type: switch_form|end|cancel|say|tip|morph, ...}], intervalMs }' } }
+
+  /miner/jobs/{id}/media:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: name, in: query, required: true, schema: { type: string } }]
+    get:
+      tags: [miner]
+      security: [{ nodeSig: [] }]
+      summary: Bytes of one consented input; assigned node only, job running, consents re-checked. X-Content-SHA256 header.
+      responses: { '200': { description: application/octet-stream }, '404': { $ref: '#/components/responses/Error' }, '410': { $ref: '#/components/responses/Error', description: consent revoked / job not running } }
+
+  /miner/jobs/{id}/release:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { tags: [miner], security: [{ nodeSig: [] }], summary: 'Decline an assigned job (local gate); it is requeued', responses: { '200': { description: Released } } }
+
+  /miner/jobs/{id}/ack:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [miner]
+      security: [{ nodeSig: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [type], properties: { type: { enum: [stopped, control] }, seq: { type: [integer, 'null'] }, reason: { type: string }, wiped: { type: boolean } } } } } }
+      responses: { '200': { description: OK } }
+
+  /miner/jobs/{id}/result:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [miner]
+      security: [{ nodeSig: [] }]
+      summary: resultHash + Ed25519-signed canonical receipt. Stored as UNVERIFIED; no payout is computed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resultHash, receipt, signature]
+              properties:
+                resultHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                receipt: { $ref: '#/components/schemas/WorkReceipt' }
+                signature: { type: string, description: base64 Ed25519 over canonical JSON (sorted keys, no whitespace, no floats) }
+                error: { type: [string, 'null'] }
+      responses: { '200': { description: '{ ok, verification: unverified, payout: null }' }, '401': { $ref: '#/components/responses/Error', description: bad_receipt_signature }, '409': { $ref: '#/components/responses/Error', description: job_not_running } }
+
+  /internal/moderation/forms/{id}/revoke:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { tags: [internal], security: [{ internalToken: [] }], responses: { '200': { description: Revoked } } }
+
+  /internal/moderation/consent/{id}/revoke:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { tags: [internal], security: [{ internalToken: [] }], responses: { '200': { description: Cascade result } } }
+
+components:
+  securitySchemes:
+    walletSig:
+      type: apiKey
+      in: header
+      name: X-Wallet-Signature
+      description: |
+        EIP-191 personal_sign over "x3STAR Forge auth\nwallet: <addr>\nnonce: <uuid>\nissuedAt: <ms>".
+        Also send X-Wallet-Address and X-Wallet-Message (base64 of the message). Nonces are single use; 5 min max age.
+    internalToken:
+      type: apiKey
+      in: header
+      name: X-Forge-Internal-Token
+    enrollToken:
+      type: apiKey
+      in: header
+      name: X-Forge-Enroll-Token
+    nodeSig:
+      type: apiKey
+      in: header
+      name: X-Node-Signature
+      description: |
+        Ed25519 over "CUMNODE-V1\n<METHOD>\n<originalUrl>\n<X-Node-Timestamp>\n<X-Node-Nonce>\n<sha256 hex of raw body>",
+        plus X-Node-Id (cn_<sha256(pubkey)[:32]>), X-Node-Timestamp (ms, ±60 s) and a single-use X-Node-Nonce.
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { type: object, properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string } } } } }
+    FormCreated:
+      description: Created (preview job enqueued on adult.forge-preview.v1)
+      content: { application/json: { schema: { type: object, properties: { form: { $ref: './../schemas/forge-form.schema.json' }, previewJobId: { type: string } } } } }
+  schemas:
+    CreatorProfile:
+      type: object
+      properties:
+        wallet: { type: string }
+        identityVerificationId: { type: [string, 'null'] }
+        ageVerified: { type: boolean }
+        ageVerifiedAt: { type: [integer, 'null'] }
+        adultOptInAt: { type: [integer, 'null'] }
+        optInTermsVersion: { type: [string, 'null'] }
+    RevokeResult:
+      type: object
+      properties:
+        consent: { type: object }
+        revokedForms: { type: array, items: { type: string } }
+        cancelledJobs: { type: array, items: { type: string } }
+        killedSessions: { type: array, items: { type: string } }
+        notes: { type: array, items: { type: string } }
+    WorkReceipt:
+      type: object
+      required: [v, jobId, nodeId, kind, resultHash, outputs, startedAt, finishedAt]
+      properties:
+        v: { const: 1 }
+        jobId: { type: string }
+        nodeId: { type: string }
+        kind: { type: string }
+        queue: { type: string }
+        resultHash: { type: string, description: 'sha256 of sorted "name:sha256:bytes\n" lines' }
+        outputs: { type: array, items: { type: object, properties: { name: { type: string }, sha256: { type: string }, bytes: { type: integer } } } }
+        startedAt: { type: integer }
+        finishedAt: { type: integer }
+        runner: { type: string }
+        runnerVersion: { type: string }
+        gpu: { type: [string, 'null'] }
+        devMode: { type: boolean }
+        error: { type: [string, 'null'] }
+    FormMetadata:
+      type: object
+      description: Soulbound-style, wallet-bound. Hashes and pointers only.
+      required: [schema, formId, version, ownerWallet, transferable, kind]
+      properties:
+        schema: { const: x3star.forge.form/1 }
+        formId: { type: string }
+        version: { type: integer }
+        name: { type: string }
+        ownerWallet: { type: string }
+        transferable: { const: false }
+        kind: { enum: [synthetic, likeness] }
+        source: { enum: [prompt, photos] }
+        prompt: { type: [string, 'null'] }
+        morph: { type: object }
+        pipeline: { type: object }
+        likeness: { type: [object, 'null'], properties: { consentId: { type: string }, referenceSetHash: { type: string } } }
+        voice: { type: [object, 'null'], properties: { consentId: { type: string }, voiceProfileId: { type: string } } }
+        revocationCheck: { type: string }
+        createdAt: { type: string, format: date-time }

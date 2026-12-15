@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://x3star.app/schemas/voice-consent.schema.json",
+  "title": "VoiceConsent",
+  "description": "Consent for the verified uploader's OWN voice only. Requires 18+ identity verification and a server-issued phrase spoken live that speaker-matches the ~6 s reference clip.",
+  "type": "object",
+  "required": ["id", "kind", "wallet", "identityVerificationId", "ageVerified", "livenessMethod", "livenessPhrase", "livenessCaptureHash", "referenceClipHash", "matchScore", "matchModel", "consentTextVersion", "consentedAt", "status"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^vc_" },
+    "kind": { "const": "voice" },
+    "wallet": { "type": "string", "pattern": "^0x[0-9a-f]{40}$" },
+    "identityVerificationId": { "type": "string" },
+    "ageVerified": { "const": true },
+    "livenessMethod": { "const": "spoken_phrase" },
+    "livenessPhrase": { "type": "string" },
+    "livenessCaptureHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "referenceClipHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "matchScore": { "type": "number", "minimum": 0, "maximum": 1 },
+    "matchModel": { "type": "string" },
+    "consentTextVersion": { "type": "string" },
+    "consentedAt": { "type": "integer" },
+    "revokedAt": { "type": ["integer", "null"] },
+    "revokeReason": { "type": ["string", "null"] },
+    "status": { "enum": ["active", "revoked"] }
+  }
+}
