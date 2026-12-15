@@ -1,0 +1,29 @@
+# Cum Node miner config. Copy to cum-node.toml. Env vars (CUM_NODE_*) override these.
+
+[forge]
+url = "http://127.0.0.1:3010"
+enroll_token = ""            # prefer CUM_NODE_ENROLL_TOKEN
+
+[node]
+key_path = "~/.cum-node/node_ed25519.pem"   # Ed25519 identity, created on first `cum-node register`
+work_dir = "~/.cum-node/work"               # jobs/ under here: per-job tmp, wiped; use tmpfs
+label = "my-4090"
+poll_interval_s = 1.0
+
+[adult]
+# Separate, explicit operator opt-in. Nothing from adult.* is pulled unless opt_in = true AND
+# terms_version matches the coordinator's current adult node operator terms.
+opt_in = false
+terms_version = ""            # e.g. "adult-node-operator/2026-11"
+queues = ["adult.forge-preview.v1", "adult.morph.v1", "adult.voice.v1"]
+
+[runners]
+enabled = ["forge.preview", "morph.keyframe", "morph.stream", "voice.enroll", "voice.stream"]
+comfyui_url = "http://127.0.0.1:8188"
+workflow_path = "../../docs/architecture/comfyui/x3star-realtime-morph.workflow.json"
+voice_service_path = "../../services/voice"
+voice_engine = "xtts_v2"
+stream_fps = 25
+
+[dev]
+dev_mode = false

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cum-node"
+version = "0.1.0"
+description = "Cum Node miner worker: executes Prompt Forge / voice jobs from adult.* queues (opt-in, consent-gated)."
+requires-python = ">=3.10"
+dependencies = [
+  "httpx>=0.27",
+  "cryptography>=42",
+  "numpy>=1.26",
+  "pydantic>=2.7",
+  "tomli>=2.0; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+# In-process voice runners import services/voice (voice_service); GPU engines come from its extras.
+voice = ["fastapi>=0.115"]
+gpu = ["torch>=2.3"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+cum-node = "cum_node.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cum_node*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

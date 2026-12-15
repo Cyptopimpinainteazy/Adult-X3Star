@@ -1,0 +1,83 @@
+# Local dev stack: forge + voice + cum-node, all in DEV-STUB mode (fake verifiers, CPU node, dev_tone voice,
+# placeholder keyframes). Never point this at real users.
+#   docker compose -f miner/cum-node/docker-compose.dev.yml up --build
+#   docker compose -f miner/cum-node/docker-compose.dev.yml --profile comfyui up --build   # + ComfyUI (GPU)
+name: x3star-forge-dev
+
+x-dev-secrets: &dev-secrets
+  FORGE_INTERNAL_TOKEN: dev-internal-token
+  FORGE_MINER_ENROLL_TOKEN: dev-enroll-token
+
+services:
+  forge:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    volumes:
+      - ../../backend/forge:/app
+      - forge-node-modules:/app/node_modules
+      - forge-data:/data
+    command: sh -c "npm install --no-audit --no-fund && node server.js"
+    environment:
+      <<: *dev-secrets
+      FORGE_ADULT_ENABLED: "1"
+      FORGE_DEV_STUBS: "1"
+      FORGE_HOST: 0.0.0.0
+      FORGE_PORT: "3010"
+      FORGE_DB_FILE: /data/forge.db
+      VOICE_SERVICE_URL: http://voice:8090
+    ports: ["127.0.0.1:3010:3010"]
+
+  voice:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes: ["../../services/voice:/app"]
+    command: sh -c "pip install -q -r requirements.txt && uvicorn voice_service.main:app --host 0.0.0.0 --port 8090"
+    environment:
+      <<: *dev-secrets
+      FORGE_ADULT_ENABLED: "1"
+      FORGE_URL: http://forge:3010/api/forge
+      VOICE_ENGINE: dev_tone
+      VOICE_DEVICE: cpu
+    ports: ["127.0.0.1:8090:8090"]
+    depends_on: [forge]
+
+  cum-node:
+    build:
+      context: ../..
+      dockerfile: miner/cum-node/Dockerfile
+    environment:
+      CUM_NODE_FORGE_URL: http://forge:3010
+      CUM_NODE_ENROLL_TOKEN: dev-enroll-token
+      CUM_NODE_LABEL: dev-node
+      CUM_NODE_DEV_MODE: "1"
+      CUM_NODE_ADULT_OPT_IN: "1"
+      CUM_NODE_ADULT_TERMS_VERSION: adult-node-operator/2026-11
+      CUM_NODE_COMFYUI_URL: http://comfyui:8188
+    volumes:
+      - cum-node-state:/var/lib/cum-node
+      - jobs-tmpfs:/var/lib/cum-node/work/jobs     # shared with comfyui, RAM-backed
+    depends_on: [forge]
+    restart: unless-stopped
+
+  comfyui:  # optional; needs an NVIDIA GPU + the custom nodes listed in the workflow _meta
+    profiles: ["comfyui"]
+    image: yanwk/comfyui-boot:cu121   # community image; pin a digest you have reviewed
+    volumes:
+      - comfyui-models:/root/ComfyUI/models
+      - comfyui-custom-nodes:/root/ComfyUI/custom_nodes   # install ComfyUI_InstantID, controlnet_aux, reactor, LivePortraitKJ, x3 nodes
+      - jobs-tmpfs:/var/lib/cum-node/work/jobs            # X3IdentityImageFromRef / X3SaveToJobDir read+write job dirs here
+    ports: ["127.0.0.1:8188:8188"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+volumes:
+  forge-node-modules:
+  forge-data:
+  cum-node-state:
+  comfyui-models:
+  comfyui-custom-nodes:
+  jobs-tmpfs:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=2g,mode=0777" }
