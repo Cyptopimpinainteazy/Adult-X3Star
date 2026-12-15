@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "x3star-voice"
+version = "0.1.0"
+description = "x3STAR voice cloning + voice morph service (adult, opt-in). Own-voice only, consent-gated."
+requires-python = ">=3.10"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.7",
+  "httpx>=0.27",
+  "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# Heavy model deps are opt-in so the API skeleton + tests run without a GPU.
+xtts = ["coqui-tts>=0.24", "torch>=2.3", "torchaudio>=2.3"]
+fish = ["fish-speech>=1.5", "torch>=2.3"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+include = ["voice_service*"]
